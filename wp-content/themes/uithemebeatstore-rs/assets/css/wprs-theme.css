@@ -39,6 +39,10 @@ body.beatstore-wprs-theme {
 	-webkit-font-smoothing: antialiased;
 }
 
+body.beatstore-wprs-theme {
+	transition: padding-bottom 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 body.beatstore-wprs-theme.has-sticky-player {
 	padding-bottom: 84px;
 }
@@ -631,20 +635,24 @@ body.beatstore-wprs-theme a {
 }
 
 .ui-eq {
-	transform-origin: center bottom;
-	animation: uiEqBounce 0.7s ease-in-out infinite alternate;
+	transform-box: fill-box;
+	transform-origin: center top; /* <g> is flipped via matrix(-1,0,0,-1,100,100), so local top = visual bottom */
+	will-change: transform;
+	animation: uiEqBounce 0.95s ease-in-out infinite alternate;
 }
 
 .ui-eq--b {
-	animation-delay: 0.18s;
+	animation-duration: 1.15s;
+	animation-delay: -0.35s;
 }
 
 .ui-eq--c {
-	animation-delay: 0.36s;
+	animation-duration: 0.85s;
+	animation-delay: -0.6s;
 }
 
 @keyframes uiEqBounce {
-	from { transform: scaleY(0.35); }
+	from { transform: scaleY(0.32); }
 	to { transform: scaleY(1); }
 }
 
@@ -1271,6 +1279,21 @@ body.beatstore-wprs-theme a {
 	display: none;
 }
 
+.ui-player:not([hidden]) {
+	animation: uiPlayerIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes uiPlayerIn {
+	from {
+		opacity: 0;
+		transform: translateY(110%);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
 .ui-player__inner {
 	max-width: 1240px;
 	margin: 0 auto;
@@ -1444,6 +1467,11 @@ body.beatstore-wprs-theme a {
 	backdrop-filter: blur(4px);
 }
 
+.ui-modal:not([hidden]) .ui-modal__backdrop,
+.ui-drawer:not([hidden]) .ui-drawer__backdrop {
+	animation: uiFadeIn 0.22s ease both;
+}
+
 .ui-modal__panel {
 	position: relative;
 	z-index: 1;
@@ -1454,6 +1482,10 @@ body.beatstore-wprs-theme a {
 	border-radius: 16px;
 	padding: 26px;
 	box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+
+.ui-modal:not([hidden]) .ui-modal__panel {
+	animation: uiModalIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .ui-modal__panel--sm {
@@ -1518,6 +1550,41 @@ body.beatstore-wprs-theme a {
 	flex-direction: column;
 	padding: 22px;
 	box-shadow: -16px 0 40px rgba(0, 0, 0, 0.25);
+}
+
+.ui-drawer:not([hidden]) .ui-drawer__panel {
+	animation: uiDrawerIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes uiFadeIn {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes uiModalIn {
+	from {
+		opacity: 0;
+		transform: translateY(14px) scale(0.985);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+@keyframes uiDrawerIn {
+	from {
+		opacity: 0.4;
+		transform: translateX(28px);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0);
+	}
 }
 
 .ui-drawer__body {
@@ -1616,6 +1683,36 @@ body.beatstore-wprs-theme a {
 	font-size: 13.5px;
 	font-weight: 600;
 	box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.ui-toast:not([hidden]) {
+	animation: uiToastIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes uiToastIn {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	body.beatstore-wprs-theme {
+		transition: none;
+	}
+
+	.ui-player:not([hidden]),
+	.ui-modal:not([hidden]) .ui-modal__backdrop,
+	.ui-modal:not([hidden]) .ui-modal__panel,
+	.ui-drawer:not([hidden]) .ui-drawer__backdrop,
+	.ui-drawer:not([hidden]) .ui-drawer__panel,
+	.ui-toast:not([hidden]) {
+		animation: none;
+	}
 }
 
 .ui-gateway-actions {
