@@ -56,18 +56,60 @@ Paths stay under `wp-content/` on purpose so the Dockerfile matches how WPRS exp
 
 ## Payments
 
-Use **Test Checkout** in the cart for local demos with no keys.
+You can demo checkout with **no API keys**, then add PayPal and/or Stripe when you want real sandbox (or live) payments.
 
-For Stripe / PayPal sandbox, open BeatStore admin → Payment Gateways, or pass env vars:
+### 1. Test Checkout (no keys)
+
+In BeatStore admin, leave **Test Checkout** enabled (it is on by default). In the cart, choose **Complete Server Test Order**. That records a paid order in SQLite without calling a payment provider.
+
+### 2. PayPal (REST / Orders v2)
+
+Docs overview: [Get started with PayPal REST APIs](https://developer.paypal.com/api/rest/).
+
+1. Sign in at [developer.paypal.com](https://developer.paypal.com/).
+2. Open **Apps & Credentials**.
+3. Stay on **Sandbox** while you develop (switch to **Live** only when you are ready to take real money).
+4. Open the **Default Application**, or click **Create App**.
+5. Copy the **Client ID** and **Secret**.
+6. Paste them in **WP Admin → BeatStore → Payment Gateways** (enable PayPal, mode = Sandbox), **or** set env vars before `docker compose up`:
+
+```bash
+BEATSTORE_PAYPAL_MODE=sandbox \
+BEATSTORE_PAYPAL_CLIENT_ID=your_sandbox_client_id \
+BEATSTORE_PAYPAL_CLIENT_SECRET=your_sandbox_secret \
+docker compose up -d
+```
+
+7. Under **Testing Tools → Sandbox Accounts**, open a **Personal** buyer account and note its email/password. Use that login on `sandbox.paypal.com` when the storefront redirects you to approve a payment.
+
+This project exchanges the Client ID + Secret for an OAuth access token, then creates/captures **Orders v2**. You do not paste access tokens into the admin UI.
+
+### 3. Stripe Checkout
+
+1. Sign in at [dashboard.stripe.com](https://dashboard.stripe.com/).
+2. Turn on **Test mode**.
+3. Open **Developers → API keys** and copy the **Secret key** (`sk_test_...`). The publishable key (`pk_test_...`) can go in admin too.
+4. Optional but recommended for webhooks: **Developers → Webhooks → Add endpoint**  
+   URL: `https://YOUR_PUBLIC_HOST/wp-json/beatstore/v1/webhooks/stripe`  
+   Event: `checkout.session.completed`  
+   Copy the signing secret (`whsec_...`).
+5. Paste keys in **WP Admin → BeatStore → Payment Gateways**, or:
 
 ```bash
 BEATSTORE_STRIPE_SECRET_KEY=sk_test_... \
 BEATSTORE_STRIPE_WEBHOOK_SECRET=whsec_... \
-BEATSTORE_PAYPAL_MODE=sandbox \
-BEATSTORE_PAYPAL_CLIENT_ID=... \
-BEATSTORE_PAYPAL_CLIENT_SECRET=... \
 docker compose up -d
 ```
+
+Local tip: without a public webhook URL, `/order-complete/` can still verify the Stripe `session_id` with the Stripe API on return.
+
+### 4. Going live
+
+- PayPal: create/use a **Live** REST app, set mode to `live`, and use Live Client ID/Secret.
+- Stripe: turn off Test mode and use `sk_live_...` / live webhook secrets.
+- Rotate `wprs.toml` salts and the admin password first (see [Quick start](#quick-start)).
+
+Never commit real secrets. Prefer env vars or admin fields on the deployed host only.
 
 ## Reset the seeded catalog
 

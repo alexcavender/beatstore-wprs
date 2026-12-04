@@ -28,9 +28,9 @@ The first build compiles WPRS and both BeatStore Rust crates. Later builds reuse
 
 ## Configure Stripe and PayPal
 
-Open `http://localhost:8080/wp-admin/admin.php?page=beatstore-wprs` to enter your Stripe and PayPal keys in the Payment Gateways section.
+Full seller setup (where to get REST Client ID/Secret, Stripe keys, sandbox buyers) lives in the root [README Payments section](../../README.md#payments).
 
-You can also pass keys as environment variables before you start Docker:
+Quick path: open `http://localhost:8080/wp-admin/admin.php?page=beatstore-wprs` → Payment Gateways, or pass env vars:
 
 ```bash
 BEATSTORE_STRIPE_SECRET_KEY=sk_test_... \
@@ -40,6 +40,8 @@ BEATSTORE_PAYPAL_CLIENT_ID=... \
 BEATSTORE_PAYPAL_CLIENT_SECRET=... \
 docker compose up -d
 ```
+
+PayPal keys: [developer.paypal.com](https://developer.paypal.com/) → Apps & Credentials (see [REST get-started](https://developer.paypal.com/api/rest/)).
 
 For local Stripe testing without a public tunnel, `/order-complete/` verifies the Stripe `session_id` directly with the Stripe API on return.
 
