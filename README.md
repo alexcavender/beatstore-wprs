@@ -96,6 +96,20 @@ docker compose up -d
 
 WPRS rewrites `CREATE TABLE` and strips `PRIMARY KEY` / `UNIQUE`. Cart saves therefore use `DELETE` + `INSERT` per session instead of `INSERT OR REPLACE`.
 
+## Security
+
+This is a **preview**, not a formal security audit. Still, the storefront is built with standard WordPress-style defenses:
+
+| Area | What we do |
+| --- | --- |
+| **XSS** | Server templates escape with `e_html` / `e_attr` / `e_url` (blocks `javascript:` / `data:` URLs). Admin and shortcodes use WPRS `esc_html` / `esc_attr` / `esc_url`. The player JS escapes values before `innerHTML` and prefers `textContent` for labels. |
+| **CSRF (admin)** | BeatStore settings and the beat meta box verify WordPress nonces (`host_create_nonce` / `host_verify_nonce`). |
+| **CSRF (cart)** | The cart session cookie is `HttpOnly; SameSite=Lax`. Storefront cart/checkout calls use same-origin `fetch` with credentials. There is no separate REST nonce on those endpoints yet. |
+| **SQL injection** | Catalog list/search SQL is fixed (filters run in Rust after the query). Numeric IDs are typed as `i64`. Order lookups allowlist identifier characters. Buyer fields and cart JSON go through quote-escaping (`'` → `''`) before string SQL. Not bound/prepared statements yet — defense is escaping + allowlists. |
+| **Public deploys** | Rotate the salts in `docker/wprs/wprs.toml` and change the default `admin` / `admin` password before any internet-facing instance. See the warning under [Quick start](#quick-start). |
+
+Do not treat this as bank-grade hardening. If you find an issue, open a GitHub issue on this repo.
+
 ## Credits
 
 - [WPRS](https://github.com/cullenwebber/wprs) by Cullen Webber — GPLv2-or-later
