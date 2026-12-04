@@ -36,6 +36,10 @@ pub fn register_rest_fields<C: BeatStoreContext + 'static>(cx: &mut C) {
                     "price_wav": meta.price_wav,
                     "price_stems": meta.price_stems,
                     "price_exclusive": meta.price_exclusive,
+                    "file_mp3": meta.file_mp3,
+                    "file_wav": meta.file_wav,
+                    "file_stems": meta.file_stems,
+                    "file_exclusive": meta.file_exclusive,
                     "free_download": meta.free_download,
                     "featured": meta.featured,
                     "plays": meta.plays,
@@ -103,6 +107,18 @@ fn update_rest_beat<C: BeatStoreContext>(
     }
     if let Some(v) = map.get("price_exclusive") {
         meta.price_exclusive = json_scalar(v);
+    }
+    if let Some(v) = map.get("file_mp3").and_then(JsonValue::as_str) {
+        meta.file_mp3 = crate::meta_box::sanitize_delivery_file_url(v);
+    }
+    if let Some(v) = map.get("file_wav").and_then(JsonValue::as_str) {
+        meta.file_wav = crate::meta_box::sanitize_delivery_file_url(v);
+    }
+    if let Some(v) = map.get("file_stems").and_then(JsonValue::as_str) {
+        meta.file_stems = crate::meta_box::sanitize_delivery_file_url(v);
+    }
+    if let Some(v) = map.get("file_exclusive").and_then(JsonValue::as_str) {
+        meta.file_exclusive = crate::meta_box::sanitize_delivery_file_url(v);
     }
     if let Some(v) = map.get("free_download") {
         meta.free_download = json_bool(v);

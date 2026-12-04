@@ -1083,13 +1083,14 @@ fn hydrate_cart_items<C: BeatStoreContext>(
             meta.cover_url.clone()
         };
 
+        let download_url = meta.delivery_url_for_offer(&offer.id);
         total_cents += offer.price_cents;
         items.push(CartItemSnapshot {
             key: format!("{}:{}", entry.beat_id, offer.id),
             beat_id: entry.beat_id,
             title: summary.title,
             art,
-            audio_url: meta.audio_url,
+            audio_url: download_url,
             offer_id: offer.id,
             offer_name: offer.name,
             files: offer.files,

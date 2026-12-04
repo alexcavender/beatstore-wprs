@@ -4,8 +4,7 @@
 //!
 //! Provides:
 //! - Post-editor meta box ("BeatStore Track Options") with CSRF-verified save
-//! - Top-level `wp-admin` screen (`/wp-admin/admin.php?page=beatstore-wprs`)
-//!   with catalog tracks, payment gateway settings, and server-side orders
+//! - Top-level `wp-admin` screens: Tracks, Orders, and BeatStore Settings
 //! - Server-side cart, order ledger, Stripe Checkout + webhook, and PayPal Orders v2
 //! - Top-level `beatstore` REST field on `/wp/v2/posts` (GET + PUT/POST)
 //! - `[beatstore_catalog]` shortcode for embedding track tables

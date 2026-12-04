@@ -49,6 +49,10 @@ fn render_meta_box<C: BeatStoreContext>(cx: &mut C, post: &MetaBoxPost) -> Strin
     let p_wav = safe_attr(cx, &meta.price_wav);
     let p_stems = safe_attr(cx, &meta.price_stems);
     let p_excl = safe_attr(cx, &meta.price_exclusive);
+    let f_mp3 = safe_attr(cx, &meta.file_mp3);
+    let f_wav = safe_attr(cx, &meta.file_wav);
+    let f_stems = safe_attr(cx, &meta.file_stems);
+    let f_excl = safe_attr(cx, &meta.file_exclusive);
     let help = safe_html(
         cx,
         "Enable catalog listing to show this post in the storefront player and beat lists.",
@@ -133,6 +137,7 @@ fn render_meta_box<C: BeatStoreContext>(cx: &mut C, post: &MetaBoxPost) -> Strin
   <div class="bs-field">
     <label for="bs_duration">Duration</label>
     <input id="bs_duration" type="text" name="bs_duration" value="{duration}" placeholder="2:48" />
+    <p class="description">Set automatically from the preview MP3 when you upload or select one.</p>
   </div>
   <div class="bs-field">
     <label for="bs_producer">Producer</label>
@@ -157,6 +162,54 @@ fn render_meta_box<C: BeatStoreContext>(cx: &mut C, post: &MetaBoxPost) -> Strin
     <div class="bs-field">
       <label for="bs_price_exclusive">Exclusive Rights ($)</label>
       <input id="bs_price_exclusive" type="text" name="bs_price_exclusive" value="{p_excl}" placeholder="499.00" />
+    </div>
+  </div>
+</div>
+<div class="bs-section">
+  <h4>License Deliverable Files</h4>
+  <p class="description">Set the buyer download for each license. When a field is empty, the order receipt uses the preview MP3. Use WAV or ZIP masters for paid tiers.</p>
+  <div class="bs-field" style="grid-column: 1 / -1; margin-top: 10px;">
+    <label for="bs_file_mp3">MP3 Lease file</label>
+    <div class="bs-media-row">
+      <input id="bs_file_mp3" type="text" name="bs_file_mp3" value="{f_mp3}" placeholder="/wp-content/uploads/…/untagged.mp3" />
+      <button type="button" class="button button-primary" data-bs-delivery-upload="mp3">Upload</button>
+      <button type="button" class="button" data-bs-delivery-pick="mp3">Library</button>
+      <button type="button" class="button-link" data-bs-delivery-clear="mp3">Clear</button>
+      <input type="hidden" id="bs_file_mp3_cleared" name="bs_file_mp3_cleared" value="0" />
+      <input type="file" id="bs_file_mp3_input" class="bs-media-file" accept=".mp3,audio/mpeg,audio/mp3" data-bs-delivery-file="mp3" />
+    </div>
+  </div>
+  <div class="bs-field" style="grid-column: 1 / -1; margin-top: 10px;">
+    <label for="bs_file_wav">WAV Lease file</label>
+    <div class="bs-media-row">
+      <input id="bs_file_wav" type="text" name="bs_file_wav" value="{f_wav}" placeholder="/wp-content/uploads/…/master.wav" />
+      <button type="button" class="button button-primary" data-bs-delivery-upload="wav">Upload</button>
+      <button type="button" class="button" data-bs-delivery-pick="wav">Library</button>
+      <button type="button" class="button-link" data-bs-delivery-clear="wav">Clear</button>
+      <input type="hidden" id="bs_file_wav_cleared" name="bs_file_wav_cleared" value="0" />
+      <input type="file" id="bs_file_wav_input" class="bs-media-file" accept=".wav,.mp3,audio/wav,audio/x-wav,audio/mpeg" data-bs-delivery-file="wav" />
+    </div>
+  </div>
+  <div class="bs-field" style="grid-column: 1 / -1; margin-top: 10px;">
+    <label for="bs_file_stems">Trackout Stems file</label>
+    <div class="bs-media-row">
+      <input id="bs_file_stems" type="text" name="bs_file_stems" value="{f_stems}" placeholder="/wp-content/uploads/…/stems.zip" />
+      <button type="button" class="button button-primary" data-bs-delivery-upload="stems">Upload</button>
+      <button type="button" class="button" data-bs-delivery-pick="stems">Library</button>
+      <button type="button" class="button-link" data-bs-delivery-clear="stems">Clear</button>
+      <input type="hidden" id="bs_file_stems_cleared" name="bs_file_stems_cleared" value="0" />
+      <input type="file" id="bs_file_stems_input" class="bs-media-file" accept=".zip,.wav,application/zip,audio/wav" data-bs-delivery-file="stems" />
+    </div>
+  </div>
+  <div class="bs-field" style="grid-column: 1 / -1; margin-top: 10px;">
+    <label for="bs_file_exclusive">Exclusive Rights file</label>
+    <div class="bs-media-row">
+      <input id="bs_file_exclusive" type="text" name="bs_file_exclusive" value="{f_excl}" placeholder="/wp-content/uploads/…/exclusive.zip" />
+      <button type="button" class="button button-primary" data-bs-delivery-upload="exclusive">Upload</button>
+      <button type="button" class="button" data-bs-delivery-pick="exclusive">Library</button>
+      <button type="button" class="button-link" data-bs-delivery-clear="exclusive">Clear</button>
+      <input type="hidden" id="bs_file_exclusive_cleared" name="bs_file_exclusive_cleared" value="0" />
+      <input type="file" id="bs_file_exclusive_input" class="bs-media-file" accept=".zip,.wav,.mp3,application/zip,audio/wav,audio/mpeg" data-bs-delivery-file="exclusive" />
     </div>
   </div>
 </div>
@@ -209,6 +262,73 @@ fn render_meta_box<C: BeatStoreContext>(cx: &mut C, post: &MetaBoxPost) -> Strin
     var mime = String(file.type || '').toLowerCase();
     if (IMAGE_MIMES[mime]) return true;
     return /\.(jpe?g|png|webp|gif)$/i.test(String(file.name || ''));
+  }}
+
+  function formatDurationSeconds(seconds) {{
+    if (!isFinite(seconds) || seconds < 0) return '';
+    var total = Math.round(seconds);
+    var m = Math.floor(total / 60);
+    var s = total % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }}
+
+  function setDurationValue(text) {{
+    var cleaned = String(text || '').trim();
+    if (!cleaned) return;
+    var input = document.getElementById('bs_duration');
+    if (!input) return;
+    input.value = cleaned;
+    syncBeatstoreToEditor();
+  }}
+
+  function fillDurationFromUrl(url) {{
+    if (!url) return;
+    try {{
+      var probe = new Audio();
+      probe.preload = 'metadata';
+      probe.addEventListener('loadedmetadata', function () {{
+        setDurationValue(formatDurationSeconds(probe.duration));
+      }});
+      probe.src = url;
+    }} catch (err) {{}}
+  }}
+
+  function fillDurationFromAttachment(att) {{
+    if (!att) return;
+    if (att.fileLength && /^\d+:\d{{1,2}}$/.test(String(att.fileLength).trim())) {{
+      setDurationValue(att.fileLength);
+      return;
+    }}
+    if (att.meta) {{
+      if (att.meta.length_formatted) {{
+        setDurationValue(att.meta.length_formatted);
+        return;
+      }}
+      if (att.meta.length != null && att.meta.length !== '') {{
+        var n = Number(att.meta.length);
+        if (isFinite(n) && n > 0) {{
+          setDurationValue(formatDurationSeconds(n));
+          return;
+        }}
+      }}
+    }}
+    fillDurationFromUrl(att.url || '');
+  }}
+
+  function deliveryFieldId(tier) {{
+    return 'bs_file_' + tier;
+  }}
+
+  function setDeliveryCleared(tier, on) {{
+    var el = document.getElementById(deliveryFieldId(tier) + '_cleared');
+    if (el) el.value = on ? '1' : '0';
+  }}
+
+  function setDeliveryUrl(tier, url) {{
+    var input = document.getElementById(deliveryFieldId(tier));
+    if (input) input.value = url || '';
+    setDeliveryCleared(tier, false);
+    syncBeatstoreToEditor();
   }}
 
   function setError(id, on) {{
@@ -269,6 +389,10 @@ fn render_meta_box<C: BeatStoreContext>(cx: &mut C, post: &MetaBoxPost) -> Strin
         price_wav: val('bs_price_wav'),
         price_stems: val('bs_price_stems'),
         price_exclusive: val('bs_price_exclusive'),
+        file_mp3: val('bs_file_mp3'),
+        file_wav: val('bs_file_wav'),
+        file_stems: val('bs_file_stems'),
+        file_exclusive: val('bs_file_exclusive'),
         free_download: checked('bs_free_download'),
         featured: checked('bs_featured')
       }};
@@ -357,6 +481,7 @@ fn render_meta_box<C: BeatStoreContext>(cx: &mut C, post: &MetaBoxPost) -> Strin
           setCleared('audio', false);
           var input = document.getElementById('bs_audio_url');
           if (input) input.value = att.url || '';
+          fillDurationFromAttachment(att);
           syncBeatstoreToEditor();
         }}
       }});
@@ -370,6 +495,41 @@ fn render_meta_box<C: BeatStoreContext>(cx: &mut C, post: &MetaBoxPost) -> Strin
       setCleared('audio', true);
       setError('bs_audio_error', false);
       setStatus('bs_audio_status', '');
+      syncBeatstoreToEditor();
+      return;
+    }}
+
+    var deliveryUpload = t.closest('[data-bs-delivery-upload]');
+    if (deliveryUpload) {{
+      e.preventDefault();
+      var uploadTier = deliveryUpload.getAttribute('data-bs-delivery-upload');
+      var fileInput = document.querySelector('[data-bs-delivery-file=\"' + uploadTier + '\"]');
+      if (fileInput) fileInput.click();
+      return;
+    }}
+
+    var deliveryPick = t.closest('[data-bs-delivery-pick]');
+    if (deliveryPick) {{
+      e.preventDefault();
+      var pickTier = deliveryPick.getAttribute('data-bs-delivery-pick');
+      openPicker({{
+        title: 'Select deliverable file',
+        button: 'Use file',
+        library: {{}},
+        onSelect: function (att) {{
+          setDeliveryUrl(pickTier, att && att.url ? att.url : '');
+        }}
+      }});
+      return;
+    }}
+
+    var deliveryClear = t.closest('[data-bs-delivery-clear]');
+    if (deliveryClear) {{
+      e.preventDefault();
+      var clearTier = deliveryClear.getAttribute('data-bs-delivery-clear');
+      var clearInput = document.getElementById(deliveryFieldId(clearTier));
+      if (clearInput) clearInput.value = '';
+      setDeliveryCleared(clearTier, true);
       syncBeatstoreToEditor();
       return;
     }}
@@ -423,6 +583,10 @@ fn render_meta_box<C: BeatStoreContext>(cx: &mut C, post: &MetaBoxPost) -> Strin
     if (t.id === 'bs_audio_url' || t.id === 'bs_cover_url') {{
       setCleared(t.id === 'bs_cover_url' ? 'cover' : 'audio', false);
     }}
+    if (t.id && t.id.indexOf('bs_file_') === 0 && t.id.indexOf('_cleared') === -1) {{
+      var tierFromId = t.id.replace('bs_file_', '');
+      setDeliveryCleared(tierFromId, false);
+    }}
     syncBeatstoreToEditor();
   }});
 
@@ -452,6 +616,7 @@ fn render_meta_box<C: BeatStoreContext>(cx: &mut C, post: &MetaBoxPost) -> Strin
           setCleared('audio', false);
           var input = document.getElementById('bs_audio_url');
           if (input) input.value = att.url || '';
+          fillDurationFromAttachment(att);
           setStatus('bs_audio_status', 'MP3 uploaded. Click Update/Publish to keep it.');
           syncBeatstoreToEditor();
         }}, function (msg) {{
@@ -489,6 +654,19 @@ fn render_meta_box<C: BeatStoreContext>(cx: &mut C, post: &MetaBoxPost) -> Strin
           setError('bs_cover_error', true);
           setStatus('bs_cover_status', msg);
         }});
+        return;
+      }}
+
+      var deliveryTier = t.getAttribute('data-bs-delivery-file');
+      if (deliveryTier) {{
+        var dFile = t.files && t.files[0];
+        t.value = '';
+        if (!dFile) return;
+        uploadFile(dFile, function (att) {{
+          setDeliveryUrl(deliveryTier, att && att.url ? att.url : '');
+        }}, function (msg) {{
+          window.alert(msg || 'Upload failed.');
+        }});
       }}
       return;
     }}
@@ -496,10 +674,16 @@ fn render_meta_box<C: BeatStoreContext>(cx: &mut C, post: &MetaBoxPost) -> Strin
     if (t.id === 'bs_audio_url' || t.id === 'bs_cover_url') {{
       setCleared(t.id === 'bs_cover_url' ? 'cover' : 'audio', false);
     }}
+    if (t.id && t.id.indexOf('bs_file_') === 0 && t.id.indexOf('_cleared') === -1) {{
+      setDeliveryCleared(t.id.replace('bs_file_', ''), false);
+    }}
     syncBeatstoreToEditor();
   }});
 
   syncBeatstoreToEditor();
+  if (val('bs_audio_url').trim() && !val('bs_duration').trim()) {{
+    fillDurationFromUrl(val('bs_audio_url').trim());
+  }}
 }})();
 </script>
 </div>"#,
@@ -548,6 +732,34 @@ fn handle_save_post<C: BeatStoreContext>(
         &existing.cover_url,
         sanitize_cover_image_url,
     );
+    let file_mp3 = resolve_media_field(
+        post_data,
+        "bs_file_mp3",
+        "bs_file_mp3_cleared",
+        &existing.file_mp3,
+        sanitize_delivery_file_url,
+    );
+    let file_wav = resolve_media_field(
+        post_data,
+        "bs_file_wav",
+        "bs_file_wav_cleared",
+        &existing.file_wav,
+        sanitize_delivery_file_url,
+    );
+    let file_stems = resolve_media_field(
+        post_data,
+        "bs_file_stems",
+        "bs_file_stems_cleared",
+        &existing.file_stems,
+        sanitize_delivery_file_url,
+    );
+    let file_exclusive = resolve_media_field(
+        post_data,
+        "bs_file_exclusive",
+        "bs_file_exclusive_cleared",
+        &existing.file_exclusive,
+        sanitize_delivery_file_url,
+    );
     let is_beat = arr_str(post_data, "bs_is_beat")
         .as_deref()
         .is_some_and(is_truthy)
@@ -567,6 +779,10 @@ fn handle_save_post<C: BeatStoreContext>(
         price_wav: arr_str(post_data, "bs_price_wav").unwrap_or_default(),
         price_stems: arr_str(post_data, "bs_price_stems").unwrap_or_default(),
         price_exclusive: arr_str(post_data, "bs_price_exclusive").unwrap_or_default(),
+        file_mp3,
+        file_wav,
+        file_stems,
+        file_exclusive,
         free_download: arr_str(post_data, "bs_free_download")
             .as_deref()
             .is_some_and(is_truthy),
@@ -656,6 +872,31 @@ pub(crate) fn sanitize_cover_image_url(raw: &str) -> String {
         || lower.ends_with(".png")
         || lower.ends_with(".webp")
         || lower.ends_with(".gif")
+    {
+        cleaned
+    } else {
+        String::new()
+    }
+}
+
+/// Buyer deliverable: audio, archive, or other upload URL/path.
+pub(crate) fn sanitize_delivery_file_url(raw: &str) -> String {
+    let cleaned = sanitize_media_url(raw);
+    if cleaned.is_empty() {
+        return cleaned;
+    }
+    let path = cleaned.split(['?', '#']).next().unwrap_or(cleaned.as_str());
+    let lower = path.to_ascii_lowercase();
+    if lower.ends_with(".mp3")
+        || lower.ends_with(".wav")
+        || lower.ends_with(".flac")
+        || lower.ends_with(".aiff")
+        || lower.ends_with(".aif")
+        || lower.ends_with(".zip")
+        || lower.ends_with(".rar")
+        || lower.ends_with(".7z")
+        || lower.ends_with(".tar")
+        || lower.ends_with(".gz")
     {
         cleaned
     } else {

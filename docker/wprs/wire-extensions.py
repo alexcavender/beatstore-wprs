@@ -342,6 +342,30 @@ def patch_mp3_getid3_soft_fail(root: Path) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def patch_image_iptc_soft_fail(root: Path) -> None:
+    """Allow JPEG uploads that carry IPTC Date Created + Time Created.
+
+    Stock WPRS returns unsupported("IPTC creation dates") and fails the whole
+    async-upload. Phone screenshots and camera JPEGs often include both tags.
+    """
+    path = root / "crates/wprs-media/src/admin_includes/image.rs"
+    text = path.read_text(encoding="utf-8")
+    old = (
+        '        if first("2#055").is_some() && first("2#060").is_some() {\n'
+        '            return unsupported("IPTC creation dates");\n'
+        "        }"
+    )
+    new = (
+        '        // BeatStore: keep the upload; skip IPTC created-timestamp parsing.\n'
+        '        if first("2#055").is_some() && first("2#060").is_some() {\n'
+        "            // leave `created` as \"0\"; EXIF DateTimeDigitized may still fill it.\n"
+        "        }"
+    )
+    if old not in text:
+        raise RuntimeError(f"Could not patch IPTC creation-date soft-fail in {path}")
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         print(f"Usage: {sys.argv[0]} <wprs-source-dir>", file=sys.stderr)
@@ -353,6 +377,7 @@ def main() -> None:
     wire_main_rs(root)
     patch_classic_theme_admin(root)
     patch_mp3_getid3_soft_fail(root)
+    patch_image_iptc_soft_fail(root)
     print(f"Wired beatstore-wprs (with server commerce) and uithemebeatstore-rs into {root}")
 
 

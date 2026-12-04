@@ -20,6 +20,10 @@ pub const META_PRICE_MP3: &str = "_beatstore_price_mp3";
 pub const META_PRICE_WAV: &str = "_beatstore_price_wav";
 pub const META_PRICE_STEMS: &str = "_beatstore_price_stems";
 pub const META_PRICE_EXCLUSIVE: &str = "_beatstore_price_exclusive";
+pub const META_FILE_MP3: &str = "_beatstore_file_mp3";
+pub const META_FILE_WAV: &str = "_beatstore_file_wav";
+pub const META_FILE_STEMS: &str = "_beatstore_file_stems";
+pub const META_FILE_EXCLUSIVE: &str = "_beatstore_file_exclusive";
 pub const META_FREE_DOWNLOAD: &str = "_beatstore_free_download";
 pub const META_FEATURED: &str = "_beatstore_featured";
 pub const META_PLAYS: &str = "_beatstore_plays";
@@ -186,6 +190,14 @@ pub struct BeatMeta {
     pub price_wav: String,
     pub price_stems: String,
     pub price_exclusive: String,
+    /// Buyer download for MP3 lease (falls back to preview audio when empty).
+    pub file_mp3: String,
+    /// Buyer download for WAV lease.
+    pub file_wav: String,
+    /// Buyer download for trackout stems (usually a ZIP).
+    pub file_stems: String,
+    /// Buyer download for exclusive rights.
+    pub file_exclusive: String,
     pub free_download: bool,
     pub featured: bool,
     pub plays: u64,
@@ -193,6 +205,22 @@ pub struct BeatMeta {
 }
 
 impl BeatMeta {
+    /// Resolve the buyer download URL for a license offer id.
+    pub fn delivery_url_for_offer(&self, offer_id: &str) -> String {
+        let specific = match offer_id {
+            "mp3" => self.file_mp3.trim(),
+            "wav" => self.file_wav.trim(),
+            "stems" => self.file_stems.trim(),
+            "exclusive" => self.file_exclusive.trim(),
+            _ => "",
+        };
+        if !specific.is_empty() {
+            return specific.to_owned();
+        }
+        // Preview MP3 is the safe fallback so paid orders still get a file.
+        self.audio_url.trim().to_owned()
+    }
+
     pub fn offers(&self, settings: &StoreSettings) -> Vec<LicenseTier> {
         let mp3 = non_empty_or(&self.price_mp3, &settings.default_mp3_price);
         let wav = non_empty_or(&self.price_wav, &settings.default_wav_price);
@@ -345,6 +373,10 @@ pub fn read_beat_meta<C: BeatStoreContext>(cx: &mut C, post_id: i64) -> BeatMeta
         price_wav: get(cx, META_PRICE_WAV),
         price_stems: get(cx, META_PRICE_STEMS),
         price_exclusive: get(cx, META_PRICE_EXCLUSIVE),
+        file_mp3: get(cx, META_FILE_MP3),
+        file_wav: get(cx, META_FILE_WAV),
+        file_stems: get(cx, META_FILE_STEMS),
+        file_exclusive: get(cx, META_FILE_EXCLUSIVE),
         free_download: is_truthy(&get(cx, META_FREE_DOWNLOAD)),
         featured: is_truthy(&get(cx, META_FEATURED)),
         plays,
@@ -371,6 +403,10 @@ pub fn write_beat_meta<C: BeatStoreContext>(
     cx.host_update_post_meta(post_id, META_PRICE_WAV, meta.price_wav.trim())?;
     cx.host_update_post_meta(post_id, META_PRICE_STEMS, meta.price_stems.trim())?;
     cx.host_update_post_meta(post_id, META_PRICE_EXCLUSIVE, meta.price_exclusive.trim())?;
+    cx.host_update_post_meta(post_id, META_FILE_MP3, meta.file_mp3.trim())?;
+    cx.host_update_post_meta(post_id, META_FILE_WAV, meta.file_wav.trim())?;
+    cx.host_update_post_meta(post_id, META_FILE_STEMS, meta.file_stems.trim())?;
+    cx.host_update_post_meta(post_id, META_FILE_EXCLUSIVE, meta.file_exclusive.trim())?;
     cx.host_update_post_meta(post_id, META_FREE_DOWNLOAD, bool_val(meta.free_download))?;
     cx.host_update_post_meta(post_id, META_FEATURED, bool_val(meta.featured))?;
     Ok(())

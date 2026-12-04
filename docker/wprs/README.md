@@ -20,7 +20,9 @@ The first build compiles WPRS and both BeatStore Rust crates. Later builds reuse
 - Beat Catalog: `http://localhost:8080/beats/`
 - Licensing Page: `http://localhost:8080/pricing/`
 - Admin Login: `http://localhost:8080/wp-login.php` (`admin` / `admin`)
-- BeatStore Admin (Orders, Catalog, Stripe, PayPal): `http://localhost:8080/wp-admin/admin.php?page=beatstore-wprs`
+- Tracks: `http://localhost:8080/wp-admin/admin.php?page=beatstore-wprs-tracks`
+- Orders: `http://localhost:8080/wp-admin/admin.php?page=beatstore-wprs-orders`
+- BeatStore Settings (Stripe, PayPal): `http://localhost:8080/wp-admin/admin.php?page=beatstore-wprs`
 - Commerce API: `http://localhost:8080/wp-json/beatstore/v1/cart`
 - Stripe Webhook: `http://localhost:8080/wp-json/beatstore/v1/webhooks/stripe`
 - Health Check: `http://localhost:8080/__wprs/health`
@@ -48,6 +50,8 @@ After a bump:
 
 1. Rebuild: `docker compose -f docker-compose.wprs.yml up -d --build wprs`.
 2. If the build fails on a patch mismatch, update `wire-extensions.py` for the new WPRS tree.
+
+`wire-extensions.py` also softens two stock upload failures: strict MP3 getID3 walks, and JPEG IPTC creation-date tags.
 
 You can still set a tag by hand in `Dockerfile`, or pass `--build-arg WPRS_VERSION=x.y.z`.
 

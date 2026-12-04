@@ -1,4 +1,7 @@
-//! Top-level `wp-admin` screen for BeatStore WPRS (`/wp-admin/admin.php?page=beatstore-wprs`).
+//! Top-level `wp-admin` screens for BeatStore WPRS.
+//!
+//! WPRS plugin admin pages are always top-level menu items (no submenu parent).
+//! Tracks, Orders, and Settings each get their own sidebar entry.
 
 use crate::BeatStoreContext;
 use crate::commerce::{self, CartItemSnapshot};
@@ -11,7 +14,13 @@ use wprs_sdk::{
     AdminPageMeta, AdminPageRegistration, AdminPageRequest, AdminPageResponse, register_admin_page,
 };
 
-pub const ADMIN_PAGE_SLUG: &str = "beatstore-wprs";
+pub const SETTINGS_PAGE_SLUG: &str = "beatstore-wprs";
+pub const TRACKS_PAGE_SLUG: &str = "beatstore-wprs-tracks";
+pub const ORDERS_PAGE_SLUG: &str = "beatstore-wprs-orders";
+
+/// Kept for older links / docs that still name the settings slug.
+pub const ADMIN_PAGE_SLUG: &str = SETTINGS_PAGE_SLUG;
+
 const SETTINGS_NONCE_ACTION: &str = "beatstore_wprs_save_settings";
 
 pub fn register_admin<C: BeatStoreContext + 'static>(cx: &mut C) {
@@ -19,45 +28,106 @@ pub fn register_admin<C: BeatStoreContext + 'static>(cx: &mut C) {
         cx,
         AdminPageRegistration {
             meta: AdminPageMeta {
-                slug: ADMIN_PAGE_SLUG.into(),
-                page_title: "BeatStore WPRS".into(),
-                menu_title: "BeatStore".into(),
+                slug: TRACKS_PAGE_SLUG.into(),
+                page_title: "Tracks".into(),
+                menu_title: "Tracks".into(),
                 capability: "manage_options".into(),
-                icon: "dashicons-format-audio".into(),
+                icon: "dashicons-playlist-audio".into(),
+                position: 25,
+            },
+            handler: Arc::new(|cx: &mut C, req: &AdminPageRequest| handle_tracks_page(cx, req)),
+        },
+    );
+
+    register_admin_page(
+        cx,
+        AdminPageRegistration {
+            meta: AdminPageMeta {
+                slug: ORDERS_PAGE_SLUG.into(),
+                page_title: "Orders".into(),
+                menu_title: "Orders".into(),
+                capability: "manage_options".into(),
+                icon: "dashicons-cart".into(),
                 position: 26,
             },
-            handler: Arc::new(|cx: &mut C, req: &AdminPageRequest| handle_admin_page(cx, req)),
+            handler: Arc::new(|cx: &mut C, req: &AdminPageRequest| handle_orders_page(cx, req)),
+        },
+    );
+
+    register_admin_page(
+        cx,
+        AdminPageRegistration {
+            meta: AdminPageMeta {
+                slug: SETTINGS_PAGE_SLUG.into(),
+                page_title: "BeatStore Settings".into(),
+                menu_title: "BeatStore".into(),
+                capability: "manage_options".into(),
+                icon: "dashicons-admin-generic".into(),
+                position: 27,
+            },
+            handler: Arc::new(|cx: &mut C, req: &AdminPageRequest| handle_settings_page(cx, req)),
         },
     );
 }
 
-fn handle_admin_page<C: BeatStoreContext>(cx: &mut C, req: &AdminPageRequest) -> AdminPageResponse {
-    if !cx.host_current_user_can("manage_options") {
-        return AdminPageResponse::Error {
+fn deny_if_needed<C: BeatStoreContext>(cx: &mut C) -> Option<AdminPageResponse> {
+    if cx.host_current_user_can("manage_options") {
+        None
+    } else {
+        Some(AdminPageResponse::Error {
             status: 403,
-            message: "You do not have permission to manage BeatStore settings.".into(),
-        };
+            message: "You do not have permission to manage BeatStore.".into(),
+        })
     }
+}
 
+fn handle_tracks_page<C: BeatStoreContext>(
+    cx: &mut C,
+    _req: &AdminPageRequest,
+) -> AdminPageResponse {
+    if let Some(err) = deny_if_needed(cx) {
+        return err;
+    }
+    AdminPageResponse::Html(render_tracks_page(cx))
+}
+
+fn handle_orders_page<C: BeatStoreContext>(
+    cx: &mut C,
+    _req: &AdminPageRequest,
+) -> AdminPageResponse {
+    if let Some(err) = deny_if_needed(cx) {
+        return err;
+    }
+    AdminPageResponse::Html(render_orders_page(cx))
+}
+
+fn handle_settings_page<C: BeatStoreContext>(
+    cx: &mut C,
+    req: &AdminPageRequest,
+) -> AdminPageResponse {
+    if let Some(err) = deny_if_needed(cx) {
+        return err;
+    }
     if req.is_post() {
-        return handle_post(cx, req);
+        return handle_settings_post(cx, req);
     }
-
     let notice = match req.get_str("notice").as_deref() {
         Some("saved") => Some(("success", "Store and payment settings saved.")),
         Some("nonce") => Some(("error", "Security check failed. Submit the form again.")),
         _ => None,
     };
-
-    AdminPageResponse::Html(render_page(cx, notice))
+    AdminPageResponse::Html(render_settings_page(cx, notice))
 }
 
-fn handle_post<C: BeatStoreContext>(cx: &mut C, req: &AdminPageRequest) -> AdminPageResponse {
+fn handle_settings_post<C: BeatStoreContext>(
+    cx: &mut C,
+    req: &AdminPageRequest,
+) -> AdminPageResponse {
     let nonce = req
         .post_str("beatstore_wprs_settings_nonce")
         .unwrap_or_default();
     if !cx.host_verify_nonce(&nonce, SETTINGS_NONCE_ACTION) {
-        let dest = cx.host_admin_url("admin.php?page=beatstore-wprs&notice=nonce");
+        let dest = cx.host_admin_url(&format!("admin.php?page={SETTINGS_PAGE_SLUG}&notice=nonce"));
         return AdminPageResponse::Redirect(dest);
     }
 
@@ -72,9 +142,7 @@ fn handle_post<C: BeatStoreContext>(cx: &mut C, req: &AdminPageRequest) -> Admin
             t.to_owned()
         }
     };
-    let get_opt = |k: &str| {
-        crate::model::sanitize_api_credential(&req.post_str(k).unwrap_or_default())
-    };
+    let get_opt = |k: &str| crate::model::sanitize_api_credential(&req.post_str(k).unwrap_or_default());
     let keep_secret = |k: &str, existing: &str| {
         let t = crate::model::sanitize_api_credential(&req.post_str(k).unwrap_or_default());
         if t.is_empty() {
@@ -130,96 +198,50 @@ fn handle_post<C: BeatStoreContext>(cx: &mut C, req: &AdminPageRequest) -> Admin
     };
 
     let _ = save_settings(cx, &settings);
-    let dest = cx.host_admin_url("admin.php?page=beatstore-wprs&notice=saved");
+    let dest = cx.host_admin_url(&format!("admin.php?page={SETTINGS_PAGE_SLUG}&notice=saved"));
     AdminPageResponse::Redirect(dest)
 }
 
-fn render_page<C: BeatStoreContext>(cx: &mut C, notice: Option<(&str, &str)>) -> String {
+fn nav_links<C: BeatStoreContext>(cx: &mut C, current: &str) -> String {
+    let tracks_raw = cx.host_admin_url(&format!("admin.php?page={TRACKS_PAGE_SLUG}"));
+    let orders_raw = cx.host_admin_url(&format!("admin.php?page={ORDERS_PAGE_SLUG}"));
+    let settings_raw = cx.host_admin_url(&format!("admin.php?page={SETTINGS_PAGE_SLUG}"));
+    let tracks = safe_url(cx, &tracks_raw);
+    let orders = safe_url(cx, &orders_raw);
+    let settings = safe_url(cx, &settings_raw);
+    let link = |slug: &str, href: &str, label: &str| {
+        if slug == current {
+            format!(r#"<a class="button button-primary" href="{href}" aria-current="page">{label}</a>"#)
+        } else {
+            format!(r#"<a class="button" href="{href}">{label}</a>"#)
+        }
+    };
+    format!(
+        r#"<p class="beatstore-wprs-admin-nav" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 20px;">{}{}{}</p>"#,
+        link(TRACKS_PAGE_SLUG, &tracks, "Tracks"),
+        link(ORDERS_PAGE_SLUG, &orders, "Orders"),
+        link(SETTINGS_PAGE_SLUG, &settings, "Settings"),
+    )
+}
+
+fn render_tracks_page<C: BeatStoreContext>(cx: &mut C) -> String {
     let settings = load_settings(cx);
-    let nonce = cx.host_create_nonce(SETTINGS_NONCE_ACTION);
-    let esc_nonce = safe_attr(cx, &nonce);
-    let raw_form_action = cx.host_admin_url("admin.php?page=beatstore-wprs");
     let raw_new_post = cx.host_admin_url("post-new.php");
     let raw_site_url = cx.host_site_url();
-    let form_action = safe_url(cx, &raw_form_action);
     let new_post_url = safe_url(cx, &raw_new_post);
     let site_url = safe_url(cx, &raw_site_url);
-    let webhook_url = format!(
-        "{}/wp-json/beatstore/v1/webhooks/stripe",
-        raw_site_url.trim_end_matches('/')
-    );
-    let esc_webhook_url = safe_html(cx, &webhook_url);
 
-    let mut out = String::with_capacity(20 * 1024);
+    let mut out = String::with_capacity(12 * 1024);
     out.push_str(
         r#"<div class="wrap">
-<h1>BeatStore for WPRS</h1>
-<p>Manage the beat catalog, server-side orders, Stripe Checkout, and PayPal Orders v2 settings.</p>"#,
+<h1>Tracks</h1>
+<p>Beat catalog posts with BeatStore Track Options enabled. Edit a track to set preview audio, cover art, and license prices.</p>"#,
     );
-
-    if let Some((kind, msg)) = notice {
-        let cls = if kind == "error" {
-            "notice notice-error is-dismissible"
-        } else {
-            "notice notice-success is-dismissible"
-        };
-        let esc_msg = safe_html(cx, msg);
-        out.push_str(&format!("<div class=\"{cls}\"><p>{esc_msg}</p></div>"));
-    }
-
+    out.push_str(&nav_links(cx, TRACKS_PAGE_SLUG));
     out.push_str(&format!(
-        r#"<p><a class="button button-primary" href="{new_post_url}">Add New Beat Post</a> <a class="button" href="{site_url}" target="_blank" rel="noopener">Open Storefront</a></p>"#
+        r#"<p><a class="button button-primary" href="{new_post_url}">Add New Track</a> <a class="button" href="{site_url}" target="_blank" rel="noopener">Open Storefront</a></p>"#
     ));
 
-    // Orders table
-    out.push_str("<h2>Orders</h2>");
-    let orders = commerce::list_recent_orders(cx, 25);
-    if orders.is_empty() {
-        out.push_str("<p>No orders exist yet. Orders from Stripe, PayPal, and Test Checkout appear in this table.</p>");
-    } else {
-        out.push_str(
-            r#"<table class="widefat striped" style="margin-bottom:24px;">
-<thead><tr><th>Order</th><th>Buyer</th><th>Items</th><th>Gateway</th><th>Total</th><th>Status</th><th>Receipt</th></tr></thead>
-<tbody>"#,
-        );
-        for order in &orders {
-            let items: Vec<CartItemSnapshot> =
-                serde_json::from_str(&order.items_json).unwrap_or_default();
-            let item_list = items
-                .iter()
-                .map(|i| format!("{} ({})", i.title, i.offer_name))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let num = safe_html(cx, &order.order_number);
-            let buyer = safe_html(cx, &format!("{} <{}>", order.buyer_name, order.buyer_email));
-            let esc_items = safe_html(cx, &item_list);
-            let gw = safe_html(cx, &order.gateway.to_ascii_uppercase());
-            let total = safe_html(cx, &format_cents(order.total_cents, &order.currency));
-            let st = safe_html(cx, &order.status);
-            let receipt_raw = format!(
-                "{}/order-complete/?order={}&token={}",
-                raw_site_url.trim_end_matches('/'),
-                order.order_number,
-                order.access_token
-            );
-            let receipt_url = safe_url(cx, &receipt_raw);
-            out.push_str(&format!(
-                "<tr>\
-                 <td><strong>{num}</strong></td>\
-                 <td>{buyer}</td>\
-                 <td>{esc_items}</td>\
-                 <td>{gw}</td>\
-                 <td><strong>{total}</strong></td>\
-                 <td>{st}</td>\
-                 <td><a href=\"{receipt_url}\" target=\"_blank\" rel=\"noopener\">View Receipt</a></td>\
-                 </tr>"
-            ));
-        }
-        out.push_str("</tbody></table>");
-    }
-
-    // Catalog table
-    out.push_str("<h2>Catalog Tracks</h2>");
     let posts = cx.host_list_posts(100);
     let mut rows_html = String::new();
     let mut beat_count = 0usize;
@@ -275,11 +297,11 @@ fn render_page<C: BeatStoreContext>(cx: &mut C, notice: Option<(&str, &str)>) ->
 
     if beat_count == 0 {
         out.push_str(
-            "<p>No beats exist in the catalog. Create a post and enable BeatStore Track Options.</p>",
+            "<p>No tracks exist in the catalog. Create a post and enable BeatStore Track Options.</p>",
         );
     } else {
         out.push_str(
-            r#"<table class="widefat striped" style="margin-bottom:24px;">
+            r#"<table class="widefat striped">
 <thead><tr><th>Title</th><th>Genre</th><th>Mood</th><th>BPM</th><th>Key</th><th>From</th><th>Availability</th></tr></thead>
 <tbody>"#,
         );
@@ -287,7 +309,100 @@ fn render_page<C: BeatStoreContext>(cx: &mut C, notice: Option<(&str, &str)>) ->
         out.push_str("</tbody></table>");
     }
 
-    // Store & payment settings form
+    out.push_str("</div>");
+    out
+}
+
+fn render_orders_page<C: BeatStoreContext>(cx: &mut C) -> String {
+    let raw_site_url = cx.host_site_url();
+    let mut out = String::with_capacity(12 * 1024);
+    out.push_str(
+        r#"<div class="wrap">
+<h1>Orders</h1>
+<p>Paid and test checkouts from Stripe, PayPal, and Server Test Checkout.</p>"#,
+    );
+    out.push_str(&nav_links(cx, ORDERS_PAGE_SLUG));
+
+    let orders = commerce::list_recent_orders(cx, 50);
+    if orders.is_empty() {
+        out.push_str("<p>No orders exist yet. Orders from Stripe, PayPal, and Test Checkout appear in this table.</p>");
+    } else {
+        out.push_str(
+            r#"<table class="widefat striped">
+<thead><tr><th>Order</th><th>Buyer</th><th>Items</th><th>Gateway</th><th>Total</th><th>Status</th><th>Receipt</th></tr></thead>
+<tbody>"#,
+        );
+        for order in &orders {
+            let items: Vec<CartItemSnapshot> =
+                serde_json::from_str(&order.items_json).unwrap_or_default();
+            let item_list = items
+                .iter()
+                .map(|i| format!("{} ({})", i.title, i.offer_name))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let num = safe_html(cx, &order.order_number);
+            let buyer = safe_html(cx, &format!("{} <{}>", order.buyer_name, order.buyer_email));
+            let esc_items = safe_html(cx, &item_list);
+            let gw = safe_html(cx, &order.gateway.to_ascii_uppercase());
+            let total = safe_html(cx, &format_cents(order.total_cents, &order.currency));
+            let st = safe_html(cx, &order.status);
+            let receipt_raw = format!(
+                "{}/order-complete/?order={}&token={}",
+                raw_site_url.trim_end_matches('/'),
+                order.order_number,
+                order.access_token
+            );
+            let receipt_url = safe_url(cx, &receipt_raw);
+            out.push_str(&format!(
+                "<tr>\
+                 <td><strong>{num}</strong></td>\
+                 <td>{buyer}</td>\
+                 <td>{esc_items}</td>\
+                 <td>{gw}</td>\
+                 <td><strong>{total}</strong></td>\
+                 <td>{st}</td>\
+                 <td><a href=\"{receipt_url}\" target=\"_blank\" rel=\"noopener\">View Receipt</a></td>\
+                 </tr>"
+            ));
+        }
+        out.push_str("</tbody></table>");
+    }
+
+    out.push_str("</div>");
+    out
+}
+
+fn render_settings_page<C: BeatStoreContext>(cx: &mut C, notice: Option<(&str, &str)>) -> String {
+    let settings = load_settings(cx);
+    let nonce = cx.host_create_nonce(SETTINGS_NONCE_ACTION);
+    let esc_nonce = safe_attr(cx, &nonce);
+    let raw_form_action = cx.host_admin_url(&format!("admin.php?page={SETTINGS_PAGE_SLUG}"));
+    let raw_site_url = cx.host_site_url();
+    let form_action = safe_url(cx, &raw_form_action);
+    let webhook_url = format!(
+        "{}/wp-json/beatstore/v1/webhooks/stripe",
+        raw_site_url.trim_end_matches('/')
+    );
+    let esc_webhook_url = safe_html(cx, &webhook_url);
+
+    let mut out = String::with_capacity(16 * 1024);
+    out.push_str(
+        r#"<div class="wrap">
+<h1>BeatStore Settings</h1>
+<p>Payment gateways and storefront defaults for the WPRS beat store.</p>"#,
+    );
+    out.push_str(&nav_links(cx, SETTINGS_PAGE_SLUG));
+
+    if let Some((kind, msg)) = notice {
+        let cls = if kind == "error" {
+            "notice notice-error is-dismissible"
+        } else {
+            "notice notice-success is-dismissible"
+        };
+        let esc_msg = safe_html(cx, msg);
+        out.push_str(&format!("<div class=\"{cls}\"><p>{esc_msg}</p></div>"));
+    }
+
     let producer_name = safe_attr(cx, &settings.producer_name);
     let accent_color = safe_attr(cx, &settings.accent_color);
     let catalog_label = safe_attr(cx, &settings.catalog_label);
