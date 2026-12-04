@@ -211,6 +211,137 @@ def patch_classic_theme_admin(root: Path) -> None:
         themes_rs.write_text(ttext.replace(told, tnew, 1), encoding="utf-8")
 
 
+def patch_mp3_getid3_soft_fail(root: Path) -> None:
+    """Keep MP3 uploads working when WPRS getID3 is stricter than real encoder files.
+
+    Upstream fails async-upload with 501 on common cases (padded frames, VBR / lavf
+    streams with differing frame headers). BeatStore needs those previews to upload.
+    """
+    path = root / "crates/wprs-media/src/admin_includes/media.rs"
+    text = path.read_text(encoding="utf-8")
+    changed = False
+
+    old_pad = (
+        "    if padding != 0 {\n"
+        '        return unsupported("padded MPEG frames");\n'
+        "    }\n"
+        "    let (channels, channelmode) = match header[3] >> 6 {\n"
+        '        0 => (2, "stereo"),\n'
+        '        1 => (2, "joint stereo"),\n'
+        '        2 => (2, "dual channel"),\n'
+        '        _ => (1, "mono"),\n'
+        "    };\n"
+        "    let bitrate = BITRATES[bitrate_index] * 1000;\n"
+        "    let sample_rate = SAMPLE_RATES[rate_index];\n"
+        "    // Layer III: 144 * bitrate / sample_rate (+ padding).\n"
+        "    let length = (144 * bitrate / sample_rate) as usize;"
+    )
+    new_pad = (
+        "    let (channels, channelmode) = match header[3] >> 6 {\n"
+        '        0 => (2, "stereo"),\n'
+        '        1 => (2, "joint stereo"),\n'
+        '        2 => (2, "dual channel"),\n'
+        '        _ => (1, "mono"),\n'
+        "    };\n"
+        "    let bitrate = BITRATES[bitrate_index] * 1000;\n"
+        "    let sample_rate = SAMPLE_RATES[rate_index];\n"
+        "    // Layer III: 144 * bitrate / sample_rate (+ padding).\n"
+        "    // BeatStore: honor the padding bit so frame walks stay synced.\n"
+        "    let length = (144 * bitrate / sample_rate) as usize + usize::from(padding);"
+    )
+    if old_pad in text:
+        text = text.replace(old_pad, new_pad, 1)
+        changed = True
+
+    old_diff = (
+        "        if !same {\n"
+        '            return unsupported("streams with differing frame headers");\n'
+        "        }\n"
+        "        at += this.length;\n"
+        "        bitrates.push(this.bitrate);\n"
+        "    }\n"
+        "    if at != data.len() {\n"
+        '        return unsupported("streams whose frames do not tile the file");\n'
+        "    }"
+    )
+    new_diff = (
+        "        if !same {\n"
+        "            // BeatStore: stop the strict walk; first-frame metadata is enough.\n"
+        "            break;\n"
+        "        }\n"
+        "        at += this.length;\n"
+        "        bitrates.push(this.bitrate);\n"
+        "    }\n"
+        "    if bitrates.is_empty() {\n"
+        '        return unsupported("streams with differing frame headers");\n'
+        "    }\n"
+        "    if at != data.len() && !(xing || vbri.is_some()) {\n"
+        "        // Partial CBR walk (e.g. encoder quirks): keep first-frame stats.\n"
+        "        at = data.len();\n"
+        "    } else if at != data.len() {\n"
+        '        return unsupported("streams whose frames do not tile the file");\n'
+        "    }"
+    )
+    if old_diff in text:
+        text = text.replace(old_diff, new_diff, 1)
+        changed = True
+
+    old_read = (
+        "pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)>, MediaError> {\n"
+        "    let mut invalid = false;\n"
+        "    let meta = read_audio_metadata_inner(data, &mut invalid)?;\n"
+        "    // wp_update_attachment_metadata() fails on invalid UTF-8: nothing is saved.\n"
+        "    Ok(if invalid { Vec::new() } else { meta })\n"
+        "}"
+    )
+    new_read = (
+        "pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)>, MediaError> {\n"
+        "    let mut invalid = false;\n"
+        "    // BeatStore: keep MP3 uploads when getID3 analysis is too strict.\n"
+        "    let meta = match read_audio_metadata_inner(data, &mut invalid) {\n"
+        "        Ok(meta) => meta,\n"
+        "        Err(MediaError::Unsupported(_)) => {\n"
+        '            return Ok(vec![("filesize", AudioValue::Int(data.len() as i64))]);\n'
+        "        }\n"
+        "        Err(err) => return Err(err),\n"
+        "    };\n"
+        "    // wp_update_attachment_metadata() fails on invalid UTF-8: nothing is saved.\n"
+        "    Ok(if invalid { Vec::new() } else { meta })\n"
+        "}"
+    )
+    if old_read in text:
+        text = text.replace(old_read, new_read, 1)
+        changed = True
+
+    old_cover = (
+        "pub fn audio_cover(data: &[u8]) -> Result<Option<Cover>, MediaError> {\n"
+        "    if data.len() < 170 {\n"
+        "        return Ok(None);\n"
+        "    }\n"
+        "    Ok(id3v2_with_cover(data)?.2)\n"
+        "}"
+    )
+    new_cover = (
+        "pub fn audio_cover(data: &[u8]) -> Result<Option<Cover>, MediaError> {\n"
+        "    if data.len() < 170 {\n"
+        "        return Ok(None);\n"
+        "    }\n"
+        "    match id3v2_with_cover(data) {\n"
+        "        Ok((_, _, cover)) => Ok(cover),\n"
+        "        Err(MediaError::Unsupported(_)) => Ok(None),\n"
+        "        Err(err) => Err(err),\n"
+        "    }\n"
+        "}"
+    )
+    if old_cover in text:
+        text = text.replace(old_cover, new_cover, 1)
+        changed = True
+
+    if not changed:
+        raise RuntimeError(f"Could not patch MP3 getID3 soft-fail in {path}")
+    path.write_text(text, encoding="utf-8")
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         print(f"Usage: {sys.argv[0]} <wprs-source-dir>", file=sys.stderr)
@@ -221,6 +352,7 @@ def main() -> None:
     wire_runtime_commerce_hooks(root)
     wire_main_rs(root)
     patch_classic_theme_admin(root)
+    patch_mp3_getid3_soft_fail(root)
     print(f"Wired beatstore-wprs (with server commerce) and uithemebeatstore-rs into {root}")
 
 

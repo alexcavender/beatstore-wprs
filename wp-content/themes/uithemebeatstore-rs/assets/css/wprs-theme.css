@@ -638,7 +638,7 @@ body.beatstore-wprs-theme a {
 	transform-box: fill-box;
 	transform-origin: center top; /* <g> is flipped via matrix(-1,0,0,-1,100,100), so local top = visual bottom */
 	will-change: transform;
-	animation: uiEqBounce 0.95s ease-in-out infinite alternate;
+	animation: uiEqBounce 0.25s ease-in-out infinite alternate;
 }
 
 .ui-eq--b {

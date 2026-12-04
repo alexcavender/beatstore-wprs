@@ -1,6 +1,7 @@
 //! Top-level `beatstore` REST field on `/wp/v2/posts`.
 
 use crate::BeatStoreContext;
+use crate::meta_box::{sanitize_cover_image_url, sanitize_preview_audio_url};
 use crate::model::{is_truthy, load_settings, read_beat_meta, write_beat_meta};
 use serde_json::{Map, Value as JsonValue, json};
 use std::sync::Arc;
@@ -15,9 +16,6 @@ pub fn register_rest_fields<C: BeatStoreContext + 'static>(cx: &mut C) {
             post_types: vec!["post".into()],
             get_callback: Arc::new(|cx: &mut C, post_id, _post_type| {
                 let meta = read_beat_meta(cx, post_id);
-                if !meta.is_beat {
-                    return None;
-                }
                 let settings = load_settings(cx);
                 let producer = if meta.producer.trim().is_empty() {
                     settings.producer_name.clone()
@@ -25,7 +23,7 @@ pub fn register_rest_fields<C: BeatStoreContext + 'static>(cx: &mut C) {
                     meta.producer.clone()
                 };
                 let payload = json!({
-                    "is_beat": true,
+                    "is_beat": meta.is_beat,
                     "audio_url": meta.audio_url,
                     "bpm": meta.bpm,
                     "key": meta.musical_key,
@@ -34,6 +32,10 @@ pub fn register_rest_fields<C: BeatStoreContext + 'static>(cx: &mut C) {
                     "producer": producer,
                     "duration": meta.duration,
                     "cover_url": meta.cover_url,
+                    "price_mp3": meta.price_mp3,
+                    "price_wav": meta.price_wav,
+                    "price_stems": meta.price_stems,
+                    "price_exclusive": meta.price_exclusive,
                     "free_download": meta.free_download,
                     "featured": meta.featured,
                     "plays": meta.plays,
@@ -64,8 +66,8 @@ fn update_rest_beat<C: BeatStoreContext>(
         meta.is_beat = json_bool(v);
     }
     if let Some(v) = map.get("audio_url").and_then(JsonValue::as_str) {
-        meta.audio_url = v.to_owned();
-        if !v.trim().is_empty() {
+        meta.audio_url = sanitize_preview_audio_url(v);
+        if !meta.audio_url.trim().is_empty() {
             meta.is_beat = true;
         }
     }
@@ -88,7 +90,7 @@ fn update_rest_beat<C: BeatStoreContext>(
         meta.duration = v.to_owned();
     }
     if let Some(v) = map.get("cover_url").and_then(JsonValue::as_str) {
-        meta.cover_url = v.to_owned();
+        meta.cover_url = sanitize_cover_image_url(v);
     }
     if let Some(v) = map.get("price_mp3") {
         meta.price_mp3 = json_scalar(v);

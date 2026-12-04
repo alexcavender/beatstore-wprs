@@ -4,10 +4,12 @@ This Docker setup runs WPRS 1.0 with an embedded SQLite database, the native Rus
 
 It does not connect to the PHP WordPress container or the MariaDB databases on port 8000.
 
+**Public preview slice:** the standalone GitHub-ready copy lives next to this monorepo at `../beatstore-wprs` (same plugin/theme/Docker files, plus bundled `demo-beats/` and a root README). Keep product work here; publish snapshots from the sibling repo.
+
 ## Start the Stack
 
 ```bash
-docker compose up -d --build
+docker compose -f docker-compose.wprs.yml up -d --build
 ```
 
 The first build compiles WPRS and both BeatStore Rust crates. Later builds reuse the BuildKit cargo cache.
@@ -26,9 +28,34 @@ The first build compiles WPRS and both BeatStore Rust crates. Later builds reuse
 > [!WARNING]
 > **Before any public deploy:** rotate the salts in `wprs.toml` and change the default `admin` / `admin` password (and prefer a non-`admin` username). The checked-in values are local-demo placeholders only.
 
+## Updating WPRS core
+
+WPRS is pinned by `ARG WPRS_VERSION=1.0.0` in `Dockerfile`. The build fetches that GitHub tag, then runs `wire-extensions.py`.
+
+Check GitHub and bump the Dockerfile when a newer tag exists:
+
+```bash
+./docker/wprs/bump-wprs-version.sh
+```
+
+Report only (no edit):
+
+```bash
+./docker/wprs/bump-wprs-version.sh --check
+```
+
+After a bump:
+
+1. Rebuild: `docker compose -f docker-compose.wprs.yml up -d --build wprs`.
+2. If the build fails on a patch mismatch, update `wire-extensions.py` for the new WPRS tree.
+
+You can still set a tag by hand in `Dockerfile`, or pass `--build-arg WPRS_VERSION=x.y.z`.
+
+See the sibling README section **Updating WPRS core** for the public compose commands.
+
 ## Configure Stripe and PayPal
 
-Full seller setup (where to get REST Client ID/Secret, Stripe keys, sandbox buyers) lives in the root [README Payments section](../../README.md#payments).
+Public seller docs (PayPal Apps & Credentials, Stripe keys, sandbox buyers) live in the sibling repo README: `../beatstore-wprs/README.md` → Payments. Overview: [PayPal REST get-started](https://developer.paypal.com/api/rest/).
 
 Quick path: open `http://localhost:8080/wp-admin/admin.php?page=beatstore-wprs` → Payment Gateways, or pass env vars:
 
@@ -38,10 +65,8 @@ BEATSTORE_STRIPE_WEBHOOK_SECRET=whsec_... \
 BEATSTORE_PAYPAL_MODE=sandbox \
 BEATSTORE_PAYPAL_CLIENT_ID=... \
 BEATSTORE_PAYPAL_CLIENT_SECRET=... \
-docker compose up -d
+docker compose -f docker-compose.wprs.yml up -d
 ```
-
-PayPal keys: [developer.paypal.com](https://developer.paypal.com/) → Apps & Credentials (see [REST get-started](https://developer.paypal.com/api/rest/)).
 
 For local Stripe testing without a public tunnel, `/order-complete/` verifies the Stripe `session_id` directly with the Stripe API on return.
 
@@ -50,6 +75,6 @@ For local Stripe testing without a public tunnel, `/order-complete/` verifies th
 If you want a fresh seeded catalog, remove the WPRS volume and start the stack again:
 
 ```bash
-docker compose down -v
-docker compose up -d
+docker compose -f docker-compose.wprs.yml down -v
+docker compose -f docker-compose.wprs.yml up -d
 ```

@@ -128,6 +128,34 @@ curl -sS -u 'CLIENT_ID:CLIENT_SECRET' \
 
 A successful response includes `"access_token"`. If this curl 401s, the keys are wrong before our app is involved.
 
+## Updating WPRS core
+
+This image pins a WPRS release tag in [`docker/wprs/Dockerfile`](docker/wprs/Dockerfile):
+
+```dockerfile
+ARG WPRS_VERSION=1.0.0
+```
+
+The build downloads `https://github.com/cullenwebber/wprs/archive/refs/tags/v${WPRS_VERSION}.tar.gz`, then runs [`docker/wprs/wire-extensions.py`](docker/wprs/wire-extensions.py) so BeatStore compiles into the binary.
+
+To move to a newer release:
+
+```bash
+./docker/wprs/bump-wprs-version.sh          # bump Dockerfile if a newer tag exists
+./docker/wprs/bump-wprs-version.sh --check  # report only
+```
+
+Or set `WPRS_VERSION` in `docker/wprs/Dockerfile` by hand / pass a build arg:
+
+```bash
+docker compose build --build-arg WPRS_VERSION=1.1.0 wprs
+docker compose up -d
+```
+
+Rebuild after any change to `wire-extensions.py`. That script patches WPRS source. A new release can break a patch. If the build fails, update the script for the new tree, then rebuild.
+
+The SQLite volume keeps posts, media, and orders across rebuilds. You do not need `down -v` only to bump WPRS.
+
 ## Reset the seeded catalog
 
 ```bash
@@ -151,9 +179,10 @@ docker compose up -d
 - Drop-in use of the commercial BeatStore / Contracts zips
 - Shared hosting that only runs PHP
 
-**Known WPRS quirk this repo works around**
+**Known WPRS quirks this repo works around**
 
-WPRS rewrites `CREATE TABLE` and strips `PRIMARY KEY` / `UNIQUE`. Cart saves therefore use `DELETE` + `INSERT` per session instead of `INSERT OR REPLACE`.
+- WPRS rewrites `CREATE TABLE` and strips `PRIMARY KEY` / `UNIQUE`. Cart saves therefore use `DELETE` + `INSERT` per session instead of `INSERT OR REPLACE`.
+- Stock WPRS getID3 analysis rejects many real MP3s (padded frames, lavf / VBR header walks) and fails `async-upload.php` with HTTP 501. `docker/wprs/wire-extensions.py` softens that so preview uploads still succeed (filesize metadata when full analysis cannot run).
 
 ## Security
 
