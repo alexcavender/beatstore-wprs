@@ -26,6 +26,51 @@ fn api_base(settings: &StoreSettings) -> &'static str {
     }
 }
 
+fn truncate_chars(s: &str, max: usize) -> String {
+    s.chars().take(max).collect()
+}
+
+/// PayPal soft descriptor: max 22 chars, mostly A–Z / 0–9 / spaces.
+fn soft_descriptor(producer: &str) -> String {
+    let mut out = String::new();
+    for ch in producer.trim().chars() {
+        if out.len() >= 18 {
+            break;
+        }
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_uppercase());
+        } else if ch.is_whitespace() && out.chars().last().is_some_and(|c| c != ' ') {
+            out.push(' ');
+        }
+    }
+    let trimmed = out.trim();
+    if trimmed.is_empty() {
+        "BEATSTORE LIC".into()
+    } else {
+        format!("{trimmed} LIC")
+    }
+}
+
+/// Order-level summary PayPal shows when line items are collapsed.
+/// Example: `2 licenses: After Hours (MP3), Block Radio (WAV) · BS-123-ABC`
+fn purchase_unit_summary(items: &[CartItemSnapshot], order_number: &str) -> String {
+    let count = items.len();
+    let label = if count == 1 { "license" } else { "licenses" };
+    let list = items
+        .iter()
+        .map(|item| {
+            let short_offer = item
+                .offer_name
+                .split_whitespace()
+                .next()
+                .unwrap_or(item.offer_id.as_str());
+            format!("{} ({})", item.title.trim(), short_offer)
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("{count} {label}: {list} · {order_number}")
+}
+
 /// Split "Artist / Legal Name" into PayPal given_name + surname (max 140 chars each).
 fn split_buyer_name(raw: &str) -> Option<(String, String)> {
     let cleaned = raw.split_whitespace().collect::<Vec<_>>();
@@ -125,15 +170,29 @@ pub fn create_order<C: HttpContext>(
     let cancel_url = format!("{base}/beats/?checkout=canceled&order={}", order.order_number);
     let currency = order.currency.to_ascii_uppercase();
     let total_str = format_cents_decimal(order.total_cents);
+    let brand = truncate_chars(settings.producer_name.trim(), 127);
 
     let paypal_items: Vec<JsonValue> = items
         .iter()
         .map(|item| {
-            let name = format!("{} — {}", item.title, item.offer_name);
-            let truncated: String = name.chars().take(120).collect();
+            // Clear line label PayPal shows in order details.
+            let name = truncate_chars(
+                &format!("{} · {}", item.title.trim(), item.offer_name.trim()),
+                127,
+            );
+            let desc = truncate_chars(
+                &format!(
+                    "Digital license · {} · {}",
+                    item.files.trim(),
+                    item.amount.trim()
+                ),
+                127,
+            );
+            let sku = truncate_chars(&format!("{}:{}", item.beat_id, item.offer_id.trim()), 127);
             json!({
-                "name": truncated,
-                "description": item.files.chars().take(120).collect::<String>(),
+                "name": name,
+                "description": desc,
+                "sku": sku,
                 "quantity": "1",
                 "category": "DIGITAL_GOODS",
                 "unit_amount": {
@@ -144,11 +203,13 @@ pub fn create_order<C: HttpContext>(
         })
         .collect();
 
+    let unit_description = truncate_chars(&purchase_unit_summary(items, &order.order_number), 127);
+
     // Prefill PayPal login / guest checkout with the email collected on our modal.
     // https://developer.paypal.com/platforms/checkout/standard/customize/pass-buyer-identifier
     let mut paypal_source = json!({
         "experience_context": {
-            "brand_name": settings.producer_name.chars().take(127).collect::<String>(),
+            "brand_name": brand,
             "shipping_preference": "NO_SHIPPING",
             "user_action": "PAY_NOW",
             "return_url": return_url,
@@ -176,7 +237,8 @@ pub fn create_order<C: HttpContext>(
             "reference_id": order.order_number,
             "invoice_id": order.order_number,
             "custom_id": order.order_number,
-            "description": format!("BeatStore Licenses ({})", order.order_number),
+            "description": unit_description,
+            "soft_descriptor": soft_descriptor(&settings.producer_name),
             "amount": {
                 "currency_code": currency,
                 "value": total_str,
