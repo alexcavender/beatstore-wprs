@@ -143,25 +143,23 @@ impl StoreSettings {
     }
 
     pub fn effective_paypal_client_id(&self) -> String {
-        let saved = self.paypal_client_id.trim();
+        let saved = sanitize_api_credential(&self.paypal_client_id);
         if !saved.is_empty() {
-            return saved.to_owned();
+            return saved;
         }
-        std::env::var("BEATSTORE_PAYPAL_CLIENT_ID")
-            .unwrap_or_default()
-            .trim()
-            .to_owned()
+        sanitize_api_credential(
+            &std::env::var("BEATSTORE_PAYPAL_CLIENT_ID").unwrap_or_default(),
+        )
     }
 
     pub fn effective_paypal_client_secret(&self) -> String {
-        let saved = self.paypal_client_secret.trim();
+        let saved = sanitize_api_credential(&self.paypal_client_secret);
         if !saved.is_empty() {
-            return saved.to_owned();
+            return saved;
         }
-        std::env::var("BEATSTORE_PAYPAL_CLIENT_SECRET")
-            .unwrap_or_default()
-            .trim()
-            .to_owned()
+        sanitize_api_credential(
+            &std::env::var("BEATSTORE_PAYPAL_CLIENT_SECRET").unwrap_or_default(),
+        )
     }
 
     pub fn paypal_ready(&self) -> bool {
@@ -383,6 +381,20 @@ pub fn is_truthy(val: &str) -> bool {
         val.trim().to_ascii_lowercase().as_str(),
         "1" | "true" | "yes" | "on"
     )
+}
+
+/// Trim whitespace and optional wrapping quotes from pasted API credentials.
+pub fn sanitize_api_credential(raw: &str) -> String {
+    let mut s = raw.trim().to_owned();
+    if s.len() >= 2 {
+        let bytes = s.as_bytes();
+        let quoted = (bytes[0] == b'"' && bytes[s.len() - 1] == b'"')
+            || (bytes[0] == b'\'' && bytes[s.len() - 1] == b'\'');
+        if quoted {
+            s = s[1..s.len() - 1].trim().to_owned();
+        }
+    }
+    s
 }
 
 pub fn sanitize_hex_color(raw: &str, fallback: &str) -> String {

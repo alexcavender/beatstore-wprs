@@ -111,6 +111,23 @@ Local tip: without a public webhook URL, `/order-complete/` can still verify the
 
 Never commit real secrets. Prefer env vars or admin fields on the deployed host only.
 
+### Troubleshooting: `PayPal auth error (401): Client Authentication failed`
+
+That message means PayPal rejected the Client ID + Secret pair for the mode in use. Fix:
+
+1. Open [Apps & Credentials](https://developer.paypal.com/dashboard/applications/sandbox) and confirm the **Sandbox** / **Live** toggle matches BeatStore (**sandbox** for local).
+2. Open the same REST app and copy **Client ID** and **Secret** again (click the eye to reveal Secret).
+3. In BeatStore admin, paste **both** fields and Save. Secret inputs stay blank when editing — leaving Secret empty keeps the previous value, so a new Client ID with an old Secret will 401.
+4. Optional host check (replace placeholders; Sandbox URL for sandbox keys):
+
+```bash
+curl -sS -u 'CLIENT_ID:CLIENT_SECRET' \
+  -d 'grant_type=client_credentials' \
+  https://api-m.sandbox.paypal.com/v1/oauth2/token
+```
+
+A successful response includes `"access_token"`. If this curl 401s, the keys are wrong before our app is involved.
+
 ## Reset the seeded catalog
 
 ```bash

@@ -67,7 +67,20 @@ fn fetch_access_token<C: HttpContext>(
             .and_then(JsonValue::as_str)
             .or_else(|| json.get("message").and_then(JsonValue::as_str))
             .unwrap_or("PayPal rejected client credentials.");
-        return Err(format!("PayPal auth error ({}): {msg}", resp.response.code));
+        let mode = settings.effective_paypal_mode();
+        let hint = if resp.response.code == 401 {
+            format!(
+                " Check Apps & Credentials → toggle {mode} → copy Client ID and Secret from the same app/tab together. \
+                 If you changed Client ID, re-paste Secret too (blank secret fields keep the old value). \
+                 Sandbox keys only work on api-m.sandbox.paypal.com."
+            )
+        } else {
+            String::new()
+        };
+        return Err(format!(
+            "PayPal auth error ({}, mode={mode}): {msg}.{hint}",
+            resp.response.code
+        ));
     }
 
     json.get("access_token")

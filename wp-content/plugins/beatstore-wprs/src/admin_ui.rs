@@ -72,16 +72,17 @@ fn handle_post<C: BeatStoreContext>(cx: &mut C, req: &AdminPageRequest) -> Admin
             t.to_owned()
         }
     };
-    let get_opt = |k: &str| req.post_str(k).unwrap_or_default().trim().to_owned();
+    let get_opt = |k: &str| {
+        crate::model::sanitize_api_credential(&req.post_str(k).unwrap_or_default())
+    };
     let keep_secret = |k: &str, existing: &str| {
-        let v = req.post_str(k).unwrap_or_default();
-        let t = v.trim();
+        let t = crate::model::sanitize_api_credential(&req.post_str(k).unwrap_or_default());
         if t.is_empty() {
             existing.to_owned()
         } else if t == "__CLEAR__" {
             String::new()
         } else {
-            t.to_owned()
+            t
         }
     };
     let is_checked = |k: &str| req.post_str(k).is_some_and(|v| v == "1");
