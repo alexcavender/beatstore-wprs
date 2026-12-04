@@ -1,0 +1,253 @@
+//! Real PayPal REST Orders v2 integration (Sandbox + Live).
+
+use crate::commerce::{CartItemSnapshot, OrderRecord};
+use crate::model::{StoreSettings, format_cents_decimal};
+use base64::Engine as _;
+use serde_json::{Value as JsonValue, json};
+use wprs_http_client::{HttpContext, RequestArgs, wp_remote_post};
+
+#[derive(Debug, Clone)]
+pub struct PayPalCreateResult {
+    pub paypal_order_id: String,
+    pub approve_url: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct PayPalCaptureResult {
+    pub completed: bool,
+    pub capture_id: String,
+}
+
+fn api_base(settings: &StoreSettings) -> &'static str {
+    if settings.effective_paypal_mode() == "live" {
+        "https://api-m.paypal.com"
+    } else {
+        "https://api-m.sandbox.paypal.com"
+    }
+}
+
+fn fetch_access_token<C: HttpContext>(
+    cx: &mut C,
+    settings: &StoreSettings,
+) -> Result<String, String> {
+    let client_id = settings.effective_paypal_client_id();
+    let client_secret = settings.effective_paypal_client_secret();
+    if client_id.is_empty() || client_secret.is_empty() {
+        return Err("PayPal client ID or client secret is not configured.".into());
+    }
+
+    let basic = base64::engine::general_purpose::STANDARD
+        .encode(format!("{client_id}:{client_secret}").as_bytes());
+
+    let mut args = RequestArgs::default();
+    args.timeout = Some(20.0);
+    args.headers = vec![
+        ("Authorization".into(), format!("Basic {basic}")),
+        (
+            "Content-Type".into(),
+            "application/x-www-form-urlencoded".into(),
+        ),
+        ("Accept".into(), "application/json".into()),
+    ];
+    args.body = Some(b"grant_type=client_credentials".to_vec());
+
+    let url = format!("{}/v1/oauth2/token", api_base(settings));
+    let resp =
+        wp_remote_post(cx, &url, args).map_err(|e| format!("PayPal OAuth request failed: {e}"))?;
+    let json: JsonValue = serde_json::from_slice(&resp.body).map_err(|_| {
+        format!(
+            "PayPal OAuth returned invalid JSON (HTTP {}).",
+            resp.response.code
+        )
+    })?;
+
+    if resp.response.code < 200 || resp.response.code >= 300 {
+        let msg = json
+            .get("error_description")
+            .and_then(JsonValue::as_str)
+            .or_else(|| json.get("message").and_then(JsonValue::as_str))
+            .unwrap_or("PayPal rejected client credentials.");
+        return Err(format!("PayPal auth error ({}): {msg}", resp.response.code));
+    }
+
+    json.get("access_token")
+        .and_then(JsonValue::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| "PayPal OAuth response missing access_token.".to_owned())
+}
+
+/// Create a real PayPal Orders v2 checkout session using authoritative server-computed prices.
+pub fn create_order<C: HttpContext>(
+    cx: &mut C,
+    settings: &StoreSettings,
+    order: &OrderRecord,
+    items: &[CartItemSnapshot],
+    site_url: &str,
+) -> Result<PayPalCreateResult, String> {
+    let token = fetch_access_token(cx, settings)?;
+    let base = site_url.trim_end_matches('/');
+    let return_url = format!(
+        "{base}/order-complete/?order={}&token={}&gateway=paypal",
+        order.order_number, order.access_token
+    );
+    let cancel_url = format!("{base}/beats/?checkout=canceled&order={}", order.order_number);
+    let currency = order.currency.to_ascii_uppercase();
+    let total_str = format_cents_decimal(order.total_cents);
+
+    let paypal_items: Vec<JsonValue> = items
+        .iter()
+        .map(|item| {
+            let name = format!("{} — {}", item.title, item.offer_name);
+            let truncated: String = name.chars().take(120).collect();
+            json!({
+                "name": truncated,
+                "description": item.files.chars().take(120).collect::<String>(),
+                "quantity": "1",
+                "category": "DIGITAL_GOODS",
+                "unit_amount": {
+                    "currency_code": currency,
+                    "value": format_cents_decimal(item.price_cents),
+                }
+            })
+        })
+        .collect();
+
+    let payload = json!({
+        "intent": "CAPTURE",
+        "purchase_units": [{
+            "reference_id": order.order_number,
+            "custom_id": order.order_number,
+            "description": format!("BeatStore Licenses ({})", order.order_number),
+            "amount": {
+                "currency_code": currency,
+                "value": total_str,
+                "breakdown": {
+                    "item_total": {
+                        "currency_code": currency,
+                        "value": total_str,
+                    }
+                }
+            },
+            "items": paypal_items,
+        }],
+        "application_context": {
+            "brand_name": settings.producer_name,
+            "shipping_preference": "NO_SHIPPING",
+            "user_action": "PAY_NOW",
+            "return_url": return_url,
+            "cancel_url": cancel_url,
+        }
+    });
+
+    let mut args = RequestArgs::default();
+    args.timeout = Some(25.0);
+    args.headers = vec![
+        ("Authorization".into(), format!("Bearer {token}")),
+        ("Content-Type".into(), "application/json".into()),
+        ("Accept".into(), "application/json".into()),
+        ("PayPal-Request-Id".into(), format!("bs-{}", order.order_number)),
+    ];
+    args.body = Some(serde_json::to_vec(&payload).map_err(|e| e.to_string())?);
+
+    let url = format!("{}/v2/checkout/orders", api_base(settings));
+    let resp = wp_remote_post(cx, &url, args)
+        .map_err(|e| format!("PayPal create order failed: {e}"))?;
+    let json: JsonValue = serde_json::from_slice(&resp.body).map_err(|_| {
+        format!(
+            "PayPal create order returned invalid JSON (HTTP {}).",
+            resp.response.code
+        )
+    })?;
+
+    if resp.response.code < 200 || resp.response.code >= 300 {
+        let msg = json
+            .get("message")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("PayPal rejected the order request.");
+        return Err(format!("PayPal error ({}): {msg}", resp.response.code));
+    }
+
+    let paypal_order_id = json
+        .get("id")
+        .and_then(JsonValue::as_str)
+        .ok_or_else(|| "PayPal response missing order id.".to_owned())?
+        .to_owned();
+
+    let approve_url = json
+        .get("links")
+        .and_then(JsonValue::as_array)
+        .and_then(|links| {
+            links.iter().find_map(|link| {
+                let rel = link.get("rel").and_then(JsonValue::as_str)?;
+                if rel == "approve" || rel == "payer-action" {
+                    link.get("href").and_then(JsonValue::as_str).map(str::to_owned)
+                } else {
+                    None
+                }
+            })
+        })
+        .ok_or_else(|| "PayPal response missing approval redirect link.".to_owned())?;
+
+    Ok(PayPalCreateResult {
+        paypal_order_id,
+        approve_url,
+    })
+}
+
+/// Capture an approved PayPal order server-side and verify `COMPLETED` status.
+pub fn capture_order<C: HttpContext>(
+    cx: &mut C,
+    settings: &StoreSettings,
+    paypal_order_id: &str,
+) -> Result<PayPalCaptureResult, String> {
+    if !paypal_order_id
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        || paypal_order_id.is_empty()
+    {
+        return Err("Invalid PayPal order identifier.".into());
+    }
+
+    let token = fetch_access_token(cx, settings)?;
+    let mut args = RequestArgs::default();
+    args.timeout = Some(25.0);
+    args.headers = vec![
+        ("Authorization".into(), format!("Bearer {token}")),
+        ("Content-Type".into(), "application/json".into()),
+        ("Accept".into(), "application/json".into()),
+    ];
+    args.body = Some(b"{}".to_vec());
+
+    let url = format!(
+        "{}/v2/checkout/orders/{paypal_order_id}/capture",
+        api_base(settings)
+    );
+    let resp = wp_remote_post(cx, &url, args)
+        .map_err(|e| format!("PayPal capture request failed: {e}"))?;
+    let json: JsonValue = serde_json::from_slice(&resp.body).map_err(|_| {
+        format!(
+            "PayPal capture returned invalid JSON (HTTP {}).",
+            resp.response.code
+        )
+    })?;
+
+    if resp.response.code < 200 || resp.response.code >= 300 {
+        let msg = json
+            .get("message")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("PayPal could not capture the order.");
+        return Err(format!("PayPal capture error ({}): {msg}", resp.response.code));
+    }
+
+    let status = json.get("status").and_then(JsonValue::as_str).unwrap_or("");
+    let capture_id = json
+        .pointer("/purchase_units/0/payments/captures/0/id")
+        .and_then(JsonValue::as_str)
+        .unwrap_or(paypal_order_id)
+        .to_owned();
+
+    Ok(PayPalCaptureResult {
+        completed: status == "COMPLETED",
+        capture_id,
+    })
+}

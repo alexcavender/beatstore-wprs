@@ -1,0 +1,35 @@
+# WPRS configuration for the BeatStore Rust storefront experiment.
+
+[database]
+driver = "sqlite"
+path = "/srv/wprs/wp-content/database/site.sqlite"
+prefix = "wp_"
+pool_max = 16
+
+[storage]
+driver = "local"
+
+[themes]
+installed = ["uithemebeatstore-rs", "twentytwentyone"]
+
+[cache]
+shared = true
+page_cache = false
+
+[server]
+compression = true
+bundle_admin_scripts = true
+
+[mail]
+transport = "log"
+log_path = "/tmp/wprs-mail.jsonl"
+
+[wordpress]
+AUTH_KEY = "beatstore-wprs-local-dev-auth-key-0123456789abcdef0123456789abcd"
+SECURE_AUTH_KEY = "beatstore-wprs-local-dev-secure-key-0123456789abcdef0123456789ab"
+LOGGED_IN_KEY = "beatstore-wprs-local-dev-logged-in-key-0123456789abcdef012345678"
+NONCE_KEY = "beatstore-wprs-local-dev-nonce-key-0123456789abcdef0123456789abc"
+AUTH_SALT = "beatstore-wprs-local-dev-auth-salt-0123456789abcdef0123456789abc"
+SECURE_AUTH_SALT = "beatstore-wprs-local-dev-secure-salt-0123456789abcdef0123456789a"
+LOGGED_IN_SALT = "beatstore-wprs-local-dev-logged-in-salt-0123456789abcdef01234567"
+NONCE_SALT = "beatstore-wprs-local-dev-nonce-salt-0123456789abcdef0123456789ab"

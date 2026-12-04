@@ -1,0 +1,10 @@
+# Send only the files needed by docker/wprs/Dockerfile into the Docker build context.
+*
+!docker/wprs/wire-extensions.py
+!docker/wprs/wprs.toml
+!docker/wprs/entrypoint.sh
+!wp-content/plugins/beatstore-wprs
+!wp-content/plugins/beatstore-wprs/**
+!wp-content/themes/uithemebeatstore-rs
+!wp-content/themes/uithemebeatstore-rs/**
+wp-content/**/target

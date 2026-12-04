@@ -1,0 +1,29 @@
+services:
+  wprs:
+    build:
+      context: .
+      dockerfile: docker/wprs/Dockerfile
+    container_name: beatstore_wprs
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      WPRS_SITE_URL: "http://localhost:8080"
+      WPRS_SITE_TITLE: "Northline Beats"
+      WPRS_ADMIN_USER: "admin"
+      WPRS_ADMIN_EMAIL: "admin@beatstore.local"
+      WPRS_ADMIN_PASSWORD: "admin"
+      # Optional: pass Stripe or PayPal credentials via shell env or configure in WP Admin -> BeatStore
+      BEATSTORE_STRIPE_SECRET_KEY: "${BEATSTORE_STRIPE_SECRET_KEY:-}"
+      BEATSTORE_STRIPE_WEBHOOK_SECRET: "${BEATSTORE_STRIPE_WEBHOOK_SECRET:-}"
+      BEATSTORE_PAYPAL_MODE: "${BEATSTORE_PAYPAL_MODE:-sandbox}"
+      BEATSTORE_PAYPAL_CLIENT_ID: "${BEATSTORE_PAYPAL_CLIENT_ID:-}"
+      BEATSTORE_PAYPAL_CLIENT_SECRET: "${BEATSTORE_PAYPAL_CLIENT_SECRET:-}"
+    volumes:
+      - wprs_sqlite_data:/srv/wprs/wp-content/database
+      - ./demo-beats:/srv/wprs/wp-content/uploads/demo-beats:ro
+      - ./wp-content/themes/uithemebeatstore-rs/assets:/srv/wprs/wp-content/themes/uithemebeatstore-rs/assets:ro
+    restart: unless-stopped
+
+volumes:
+  wprs_sqlite_data:

@@ -1,0 +1,32 @@
+[package]
+name = "wprs-plugin-beatstore-wprs"
+version = "0.2.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+description = "BeatStore catalog, server-side cart, Stripe and PayPal checkout, REST API, and storefront settings for WPRS"
+
+[package.metadata.wprs]
+name = "BeatStore for WPRS"
+version = "0.2.0"
+description = "Beat catalog meta box, server-side cart, Stripe Checkout, PayPal Orders v2, storefront settings, and REST API compiled natively for WPRS."
+author = "BeatStore.co"
+text_domain = "beatstore-wprs"
+sdk_version = "1.0.0"
+
+[dependencies]
+base64 = "0.22"
+form_urlencoded = "1"
+getrandom = "0.3"
+hmac = "0.12"
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.10"
+subtle = "2"
+wprs-db = { path = "../../../crates/wprs-db" }
+wprs-feeds = { path = "../../../crates/wprs-feeds" }
+wprs-formatting = { path = "../../../crates/wprs-formatting" }
+wprs-http-client = { path = "../../../crates/wprs-http-client" }
+wprs-options = { path = "../../../crates/wprs-options" }
+wprs-php = { path = "../../../crates/wprs-php" }
+wprs-query = { path = "../../../crates/wprs-query" }
+wprs-sdk = { path = "../../../crates/wprs-sdk" }

@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.local
+*.sqlite
+*.sqlite-*
+
+# Local WPRS source / data caches (Docker fetches WPRS at build time)
+docker/wprs/.upstream/
+docker/wprs/.data/
+
+# Rust build artifacts if anyone builds crates outside Docker
+**/target/
+Cargo.lock

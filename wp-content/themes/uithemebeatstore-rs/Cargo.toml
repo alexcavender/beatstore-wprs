@@ -1,0 +1,24 @@
+[package]
+name = "wprs-theme-uithemebeatstore-rs"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+description = "BeatStore UI Theme rewritten natively in Rust for WPRS"
+
+[package.metadata.wprs]
+name = "BeatStore UI (WPRS)"
+version = "1.0.0"
+description = "BeatStore UI storefront theme rewritten in Rust for WPRS with persistent audio player, license modal, and cart drawer."
+author = "BeatStore.co"
+text_domain = "uithemebeatstore-rs"
+sdk_version = "1.0.0"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+wprs-feeds = { path = "../../../crates/wprs-feeds" }
+wprs-hooks = { path = "../../../crates/wprs-hooks" }
+wprs-options = { path = "../../../crates/wprs-options" }
+wprs-php = { path = "../../../crates/wprs-php" }
+wprs-query = { path = "../../../crates/wprs-query" }
+wprs-theme = { path = "../../../crates/wprs-theme" }

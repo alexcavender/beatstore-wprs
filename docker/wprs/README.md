@@ -1,0 +1,50 @@
+# BeatStore on WPRS (Rust WordPress)
+
+This Docker setup runs WPRS 1.0 with an embedded SQLite database, the native Rust `uithemebeatstore-rs` theme, and the companion `beatstore-wprs` commerce plugin.
+
+It does not connect to the PHP WordPress container or the MariaDB databases on port 8000.
+
+## Start the Stack
+
+```bash
+docker compose up -d --build
+```
+
+The first build compiles WPRS and both BeatStore Rust crates. Later builds reuse the BuildKit cargo cache.
+
+## URLs and Credentials
+
+- Storefront: `http://localhost:8080/`
+- Beat Catalog: `http://localhost:8080/beats/`
+- Licensing Page: `http://localhost:8080/pricing/`
+- Admin Login: `http://localhost:8080/wp-login.php` (`admin` / `admin`)
+- BeatStore Admin (Orders, Catalog, Stripe, PayPal): `http://localhost:8080/wp-admin/admin.php?page=beatstore-wprs`
+- Commerce API: `http://localhost:8080/wp-json/beatstore/v1/cart`
+- Stripe Webhook: `http://localhost:8080/wp-json/beatstore/v1/webhooks/stripe`
+- Health Check: `http://localhost:8080/__wprs/health`
+
+## Configure Stripe and PayPal
+
+Open `http://localhost:8080/wp-admin/admin.php?page=beatstore-wprs` to enter your Stripe and PayPal keys in the Payment Gateways section.
+
+You can also pass keys as environment variables before you start Docker:
+
+```bash
+BEATSTORE_STRIPE_SECRET_KEY=sk_test_... \
+BEATSTORE_STRIPE_WEBHOOK_SECRET=whsec_... \
+BEATSTORE_PAYPAL_MODE=sandbox \
+BEATSTORE_PAYPAL_CLIENT_ID=... \
+BEATSTORE_PAYPAL_CLIENT_SECRET=... \
+docker compose up -d
+```
+
+For local Stripe testing without a public tunnel, `/order-complete/` verifies the Stripe `session_id` directly with the Stripe API on return.
+
+## Reset the SQLite Database
+
+If you want a fresh seeded catalog, remove the WPRS volume and start the stack again:
+
+```bash
+docker compose down -v
+docker compose up -d
+```

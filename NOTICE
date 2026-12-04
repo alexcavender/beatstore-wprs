@@ -1,0 +1,9 @@
+BeatStore on WPRS
+Copyright (c) BeatStore.co contributors
+
+This project includes and links against WPRS (WordPress Rust),
+copyright Cullen Webber and contributors:
+https://github.com/cullenwebber/wprs
+
+WPRS is licensed under the GNU General Public License v2 or later.
+See LICENSE and the WPRS NOTICE/LICENSE files shipped inside the Docker image.
