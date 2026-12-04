@@ -26,6 +26,25 @@ fn api_base(settings: &StoreSettings) -> &'static str {
     }
 }
 
+/// Split "Artist / Legal Name" into PayPal given_name + surname (max 140 chars each).
+fn split_buyer_name(raw: &str) -> Option<(String, String)> {
+    let cleaned = raw.split_whitespace().collect::<Vec<_>>();
+    if cleaned.is_empty() {
+        return None;
+    }
+    let given: String = cleaned[0].chars().take(140).collect();
+    if given.is_empty() {
+        return None;
+    }
+    let surname = if cleaned.len() > 1 {
+        cleaned[1..].join(" ").chars().take(140).collect::<String>()
+    } else {
+        // PayPal accepts a single-token name more reliably with a placeholder surname.
+        "Buyer".into()
+    };
+    Some((given, surname))
+}
+
 fn fetch_access_token<C: HttpContext>(
     cx: &mut C,
     settings: &StoreSettings,
@@ -125,10 +144,37 @@ pub fn create_order<C: HttpContext>(
         })
         .collect();
 
+    // Prefill PayPal login / guest checkout with the email collected on our modal.
+    // https://developer.paypal.com/platforms/checkout/standard/customize/pass-buyer-identifier
+    let mut paypal_source = json!({
+        "experience_context": {
+            "brand_name": settings.producer_name.chars().take(127).collect::<String>(),
+            "shipping_preference": "NO_SHIPPING",
+            "user_action": "PAY_NOW",
+            "return_url": return_url,
+            "cancel_url": cancel_url,
+        }
+    });
+    let buyer_email = order.buyer_email.trim();
+    if buyer_email.contains('@') && buyer_email.len() >= 3 {
+        paypal_source["email_address"] =
+            JsonValue::String(buyer_email.chars().take(254).collect());
+    }
+    if let Some((given, surname)) = split_buyer_name(&order.buyer_name) {
+        paypal_source["name"] = json!({
+            "given_name": given,
+            "surname": surname,
+        });
+    }
+
     let payload = json!({
         "intent": "CAPTURE",
+        "payment_source": {
+            "paypal": paypal_source,
+        },
         "purchase_units": [{
             "reference_id": order.order_number,
+            "invoice_id": order.order_number,
             "custom_id": order.order_number,
             "description": format!("BeatStore Licenses ({})", order.order_number),
             "amount": {
@@ -143,13 +189,6 @@ pub fn create_order<C: HttpContext>(
             },
             "items": paypal_items,
         }],
-        "application_context": {
-            "brand_name": settings.producer_name,
-            "shipping_preference": "NO_SHIPPING",
-            "user_action": "PAY_NOW",
-            "return_url": return_url,
-            "cancel_url": cancel_url,
-        }
     });
 
     let mut args = RequestArgs::default();
