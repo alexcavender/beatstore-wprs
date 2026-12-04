@@ -29,7 +29,16 @@ Then open:
 | BeatStore settings | http://localhost:8080/wp-admin/admin.php?page=beatstore-wprs |
 | Health | http://localhost:8080/__wprs/health |
 
-Change the default admin password before you expose this beyond localhost.
+> [!WARNING]
+> **Public deploy checklist — do this before any internet-facing instance.**
+>
+> The defaults in this repo are for **local demos only**:
+>
+> 1. **Rotate the WordPress salts** in [`docker/wprs/wprs.toml`](docker/wprs/wprs.toml) (`AUTH_KEY`, `SECURE_AUTH_KEY`, `LOGGED_IN_KEY`, `NONCE_KEY`, and all `*_SALT` values). Generate new random strings; do not ship the checked-in placeholders.
+> 2. **Change the admin password.** Compose ships `WPRS_ADMIN_USER=admin` / `WPRS_ADMIN_PASSWORD=admin`. Set a strong password via env (or change it in wp-admin immediately after first boot).
+> 3. Prefer a non-`admin` username and a real admin email before you put the site on a public URL (Coolify, VPS, etc.).
+>
+> Skipping these leaves a known login and known cookie-signing keys on the open internet.
 
 ## Repo layout
 

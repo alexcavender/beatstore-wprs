@@ -23,6 +23,9 @@ The first build compiles WPRS and both BeatStore Rust crates. Later builds reuse
 - Stripe Webhook: `http://localhost:8080/wp-json/beatstore/v1/webhooks/stripe`
 - Health Check: `http://localhost:8080/__wprs/health`
 
+> [!WARNING]
+> **Before any public deploy:** rotate the salts in `wprs.toml` and change the default `admin` / `admin` password (and prefer a non-`admin` username). The checked-in values are local-demo placeholders only.
+
 ## Configure Stripe and PayPal
 
 Open `http://localhost:8080/wp-admin/admin.php?page=beatstore-wprs` to enter your Stripe and PayPal keys in the Payment Gateways section.
